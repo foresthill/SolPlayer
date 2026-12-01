@@ -17,11 +17,21 @@
   パッケージ → 「新しいパッケージをアップロード」→ chrome用zip → 審査に送信
 - リリースノート欄は無い。審査は通常1〜3日、公開後は自動更新で配布される
 
-## 2. AMO / Firefox（10分）
+## 2. AMO / Firefox（自動・1分）
 
-- 手順詳細: **docs/mobile-firefox.md の「AMO提出チートシート」**を参照
-- 要点: firefox用zip / Firefox+Android両チェック / Androidテスト済み=Yes /
-  **ソース提出は常にYes**（GitHubのmain.zip＋定型ビルド手順）/ Version Notes日英
+GitHubのActionsタブ → **amo-publish** → Run workflow（branch: main）。
+リリースノート日英を入力して実行するだけ（省略すると定型文が入る）。
+ビルド → 署名提出（公開チャンネル） → ソースzip添付 → 審査員向け
+ビルド手順の記入 まで全部ワークフローがやる。
+
+- 事前準備（1回だけ）: https://addons.mozilla.org/developers/addon/api/key/ で
+  APIキーを発行し、リポジトリの Settings → Secrets and variables → Actions に
+  `AMO_JWT_ISSUER`（JWT issuer）と `AMO_JWT_SECRET`（JWT secret）を登録
+- 同じバージョン番号は再提出できない。失敗してやり直すときは
+  manifest.jsonのversionを上げてから
+- 手動でやる場合の手順は従来どおり **docs/mobile-firefox.md の
+  「AMO提出チートシート」**に残してある（Firefox+Android両チェック /
+  ソース提出は常にYes＋main.zip＋定型ビルド手順 / Version Notes日英）
 
 ## 3. App Store / iOS（30分＋審査1〜2日）
 
@@ -80,8 +90,10 @@ sync-ios.sh が「ビルド→Resourcesへコピー→バージョン一致の�
 ## 自動化ロードマップ（やりたくなったら）
 
 - フェーズ0（済）: sync-ios.sh でビルド〜コピー〜検証を1コマンド化
-- フェーズ1: GitHub ActionsでCWS/AMOへの提出を自動化
-  （Chrome Web Store API / AMO APIのキーをGitHub Secretsに登録して実装）
+- フェーズ1a（済）: GitHub ActionsでAMOへの提出を自動化（amo-publish.yml。
+  web-ext signがビルド・署名提出・ソースzip・審査メモまで実施）
+- フェーズ1b: CWSへの提出も自動化
+  （Chrome Web Store APIのキーをGitHub Secretsに登録して実装）
 - フェーズ2: Xcode Cloud（無料枠25h/月）でiOSを「push→TestFlight」に
 - 前提: `apps/extension-ios`（Xcodeプロジェクト）をgit管理に入れること。
   現状はMac上にのみ存在し、バックアップもCI連携もできない
