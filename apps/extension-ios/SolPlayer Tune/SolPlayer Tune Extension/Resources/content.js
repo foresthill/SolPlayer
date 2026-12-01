@@ -889,6 +889,104 @@
     }
   };
   var engine = new TuneEngine();
+  var decidedKey = "";
+  var deciding = null;
+  var modeOverride = false;
+  function mediaSrcKey(media) {
+    const src = media.currentSrc || media.src;
+    if (!src) return "";
+    try {
+      const u = new URL(src, location.href);
+      return u.protocol === "blob:" || u.protocol === "data:" ? u.protocol : u.origin;
+    } catch {
+      return "invalid";
+    }
+  }
+  async function reloadWith(media, cross) {
+    const t = media.currentTime;
+    const wasPlaying = !media.paused && !media.ended;
+    media.crossOrigin = cross;
+    media.load();
+    const ok = await new Promise((resolve) => {
+      const timer = setTimeout(() => done(false), 4e3);
+      const done = (v) => {
+        clearTimeout(timer);
+        media.removeEventListener("loadedmetadata", onOk);
+        media.removeEventListener("error", onNg);
+        resolve(v);
+      };
+      const onOk = () => done(true);
+      const onNg = () => done(false);
+      media.addEventListener("loadedmetadata", onOk);
+      media.addEventListener("error", onNg);
+    });
+    if (ok) {
+      try {
+        if (Number.isFinite(t) && t > 0) media.currentTime = t;
+        if (wasPlaying) await media.play();
+      } catch {
+      }
+    }
+    return ok;
+  }
+  async function probeMode(media) {
+    if (media.mediaKeys) {
+      return "rate";
+    }
+    const src = media.currentSrc || media.src;
+    if (!src) return "webaudio";
+    let u;
+    try {
+      u = new URL(src, location.href);
+    } catch {
+      return "rate";
+    }
+    if (u.protocol === "blob:" || u.protocol === "data:") return "webaudio";
+    if (u.origin === location.origin) return "webaudio";
+    try {
+      const res = await fetch(src, {
+        method: "GET",
+        headers: { Range: "bytes=0-1" },
+        mode: "cors",
+        credentials: "omit"
+      });
+      if (!res.ok && res.status !== 206) return "rate";
+    } catch {
+      return "rate";
+    }
+    if (media.crossOrigin !== "anonymous") {
+      const upgraded = await reloadWith(media, "anonymous");
+      if (!upgraded) {
+        await reloadWith(media, null);
+        return "rate";
+      }
+    }
+    return "webaudio";
+  }
+  async function ensureModeFor(media) {
+    if (IS_IOS || modeOverride) return;
+    if (!engine.isRateMode() && media.mediaKeys) {
+      engine.setRateMode(true);
+      decidedKey = mediaSrcKey(media);
+      return;
+    }
+    const key = mediaSrcKey(media);
+    if (!key || key === decidedKey) return;
+    if (deciding) {
+      await deciding;
+      if (key === decidedKey) return;
+    }
+    deciding = (async () => {
+      const mode = await probeMode(media);
+      engine.setRateMode(mode === "rate");
+      decidedKey = key;
+    })();
+    try {
+      await deciding;
+    } finally {
+      deciding = null;
+    }
+  }
   function formatHz(hz) {
     return String(Number(hz.toFixed(10)));
   }
@@ -928,8 +1026,13 @@
     } catch {
     }
   }
-  function findVideo() {
-    return document.querySelector("video.html5-main-video") ?? document.querySelector("video");
+  function findMedia() {
+    const yt = document.querySelector("video.html5-main-video");
+    if (yt) return yt;
+    const all = Array.from(
+      document.querySelectorAll("video, audio")
+    );
+    return all.find((m) => !m.paused && !m.ended) ?? all.find((m) => (m.currentSrc || m.src) !== "") ?? all[0] ?? null;
   }
   var AURORA_BG = "radial-gradient(120% 90% at 15% 10%, rgba(255,182,222,0.55), transparent 60%),radial-gradient(120% 100% at 85% 15%, rgba(168,196,255,0.5), transparent 60%),radial-gradient(130% 110% at 50% 100%, rgba(178,242,213,0.45), transparent 65%),rgba(255,255,255,0.86)";
   var ACTIVE_GRADIENT = "linear-gradient(135deg, #a78bfa 0%, #f472b6 100%)";
@@ -948,10 +1051,11 @@
   }
   var ui = null;
   var currentHz = loadHz();
-  function applyHz(hz) {
-    const video = findVideo();
-    if (!video) return false;
-    const ok = engine.setFrequency(video, hz);
+  async function applyHz(hz) {
+    const media = findMedia();
+    if (!media) return false;
+    await ensureModeFor(media);
+    const ok = engine.setFrequency(media, hz);
     if (ok) {
       currentHz = hz;
       saveHz(hz);
@@ -1087,7 +1191,6 @@
     saveBtn.textContent = "\u4FDD\u5B58";
     styleChip(saveBtn, false);
     const note = document.createElement("div");
-    note.textContent = engine.isRateMode() ? "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002iOS\u3067\u306F\u518D\u751F\u901F\u5EA6\u65B9\u5F0F\u3067\u5909\u63DB\u3059\u308B\u305F\u3081\u3001\u518D\u751F\u304C\u308F\u305A\u304B\u306B\u5909\u308F\u308A\u307E\u3059\uFF08432Hz\u3067\u7D041.8%\u3086\u3063\u304F\u308A\u3002\u6620\u50CF\u3082\u540C\u671F\u3059\u308B\u306E\u3067\u30BA\u30EC\u306F\u751F\u3058\u307E\u305B\u3093\uFF09\u3002" : "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002\u5909\u63DB\u4E2D\u306F\u51E6\u7406\u306E\u90FD\u5408\u4E0A\u3001\u6620\u50CF\u3088\u308A\u97F3\u304C\u7D040.2\u301C0.3\u79D2\u9045\u308C\u307E\u3059\uFF08\u97F3\u697D\u7528\u9014\u3067\u306F\u5B9F\u7528\u4E0A\u554F\u984C\u3042\u308A\u307E\u305B\u3093\uFF09\u3002";
     Object.assign(note.style, {
       font: "500 10px/1.5 system-ui, sans-serif",
       opacity: "0.55",
@@ -1105,6 +1208,7 @@
       input.placeholder = message;
     };
     const render = () => {
+      note.textContent = engine.isRateMode() ? IS_IOS ? "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002iOS\u3067\u306F\u518D\u751F\u901F\u5EA6\u65B9\u5F0F\u3067\u5909\u63DB\u3059\u308B\u305F\u3081\u3001\u518D\u751F\u304C\u308F\u305A\u304B\u306B\u5909\u308F\u308A\u307E\u3059\uFF08432Hz\u3067\u7D041.8%\u3086\u3063\u304F\u308A\u3002\u6620\u50CF\u3082\u540C\u671F\u3059\u308B\u306E\u3067\u30BA\u30EC\u306F\u751F\u3058\u307E\u305B\u3093\uFF09\u3002" : "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002\u3053\u306E\u30B5\u30A4\u30C8\u3067\u306F\u518D\u751F\u901F\u5EA6\u65B9\u5F0F\u3067\u5909\u63DB\u3057\u307E\u3059\uFF08432Hz\u3067\u7D041.8%\u3086\u3063\u304F\u308A\u3002DRM\u4FDD\u8B77\u30FBCORS\u5236\u9650\u306E\u3042\u308B\u30E1\u30C7\u30A3\u30A2\u3067\u97F3\u304C\u6D88\u3048\u308B\u306E\u3092\u9632\u3050\u305F\u3081\u306E\u65B9\u5F0F\u3067\u3059\uFF09\u3002" : "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002\u5909\u63DB\u4E2D\u306F\u51E6\u7406\u306E\u90FD\u5408\u4E0A\u3001\u6620\u50CF\u3088\u308A\u97F3\u304C\u7D040.2\u301C0.3\u79D2\u9045\u308C\u307E\u3059\uFF08\u97F3\u697D\u7528\u9014\u3067\u306F\u5B9F\u7528\u4E0A\u554F\u984C\u3042\u308A\u307E\u305B\u3093\uFF09\u3002";
       btn.textContent = `\u266A ${formatHz(currentHz)}Hz`;
       const active = currentHz !== BASE_HZ;
       const engaged = engine.isConverting();
@@ -1122,8 +1226,10 @@
           chip.dataset.hz = formatHz(hz);
           styleChip(chip, hz === currentHz);
           chip.addEventListener("click", () => {
-            if (!applyHz(hz)) showError("\u52D5\u753B\u304C\u3042\u308A\u307E\u305B\u3093");
-            render();
+            void applyHz(hz).then((ok) => {
+              if (!ok) showError("\u518D\u751F\u4E2D\u306E\u30E1\u30C7\u30A3\u30A2\u304C\u3042\u308A\u307E\u305B\u3093");
+              render();
+            });
           });
           return chip;
         })
@@ -1146,8 +1252,10 @@
           styleChip(apply, hz === currentHz);
           apply.style.borderRadius = "9999px 0 0 9999px";
           apply.addEventListener("click", () => {
-            if (!applyHz(hz)) showError("\u52D5\u753B\u304C\u3042\u308A\u307E\u305B\u3093");
-            render();
+            void applyHz(hz).then((ok) => {
+              if (!ok) showError("\u518D\u751F\u4E2D\u306E\u30E1\u30C7\u30A3\u30A2\u304C\u3042\u308A\u307E\u305B\u3093");
+              render();
+            });
           });
           const del = document.createElement("button");
           del.type = "button";
@@ -1177,8 +1285,10 @@
     applyBtn.addEventListener("click", () => {
       const hz = parseInput();
       if (hz === null) return;
-      if (!applyHz(hz)) showError("\u52D5\u753B\u304C\u3042\u308A\u307E\u305B\u3093");
-      render();
+      void applyHz(hz).then((ok) => {
+        if (!ok) showError("\u518D\u751F\u4E2D\u306E\u30E1\u30C7\u30A3\u30A2\u304C\u3042\u308A\u307E\u305B\u3093");
+        render();
+      });
     });
     saveBtn.addEventListener("click", () => {
       const hz = parseInput();
@@ -1189,8 +1299,10 @@
         presets.unshift(hz);
         saveMyPresets(presets);
       }
-      if (!applyHz(hz)) showError("\u52D5\u753B\u304C\u3042\u308A\u307E\u305B\u3093");
-      render();
+      void applyHz(hz).then((ok) => {
+        if (!ok) showError("\u518D\u751F\u4E2D\u306E\u30E1\u30C7\u30A3\u30A2\u304C\u3042\u308A\u307E\u305B\u3093");
+        render();
+      });
     });
     btn.addEventListener("click", () => {
       const open = panel.style.display === "none";
@@ -1253,25 +1365,35 @@
     const activation = navigator.userActivation;
     return activation?.hasBeenActive === true;
   }
-  function tryEngageSaved() {
+  async function tryEngageSaved() {
     if (currentHz === BASE_HZ) return true;
-    const video = findVideo();
-    if (video && engine.setFrequency(video, currentHz)) {
+    const media = findMedia();
+    if (!media) return false;
+    await ensureModeFor(media);
+    if (engine.setFrequency(media, currentHz)) {
       ui?.render();
       return true;
     }
     return false;
   }
+  var engageBusy = false;
   function engageWithRetry() {
-    if (tryEngageSaved()) return;
     if (engageTimer !== null) return;
     let tries = 0;
-    engageTimer = window.setInterval(() => {
-      if (tryEngageSaved() || ++tries >= ENGAGE_MAX_RETRIES) {
-        if (engageTimer !== null) window.clearInterval(engageTimer);
-        engageTimer = null;
-      }
-    }, ENGAGE_RETRY_MS);
+    const attempt = () => {
+      if (engageBusy) return;
+      engageBusy = true;
+      void tryEngageSaved().then((ok) => {
+        if (ok || ++tries >= ENGAGE_MAX_RETRIES) {
+          if (engageTimer !== null) window.clearInterval(engageTimer);
+          engageTimer = null;
+        }
+      }).finally(() => {
+        engageBusy = false;
+      });
+    };
+    engageTimer = window.setInterval(attempt, ENGAGE_RETRY_MS);
+    attempt();
   }
   function autoEngageSavedFrequency() {
     if (currentHz === BASE_HZ) return;
@@ -1292,7 +1414,7 @@
   document.addEventListener(
     "play",
     (e) => {
-      if (!(e.target instanceof HTMLVideoElement)) return;
+      if (!(e.target instanceof HTMLMediaElement)) return;
       if (currentHz === BASE_HZ) return;
       if (engine.isConverting()) {
         engine.reassertRate();
@@ -1307,7 +1429,7 @@
   document.addEventListener(
     "loadedmetadata",
     (e) => {
-      if (e.target instanceof HTMLVideoElement) {
+      if (e.target instanceof HTMLMediaElement) {
         engine.reassertRate();
       }
     },
@@ -1320,26 +1442,29 @@
     setTimeout(() => {
       injectQueued = false;
       injectUi();
-      const video = findVideo();
+      const video = findMedia();
       if (!video || currentHz === BASE_HZ) return;
       if (engine.needsReattach(video)) {
-        if (engine.setFrequency(video, currentHz)) {
-          ui?.render();
-        }
+        void ensureModeFor(video).then(() => {
+          if (engine.setFrequency(video, currentHz)) {
+            ui?.render();
+          }
+        });
         return;
       }
       if (!engine.isConverting() && (engine.isRateMode() || hasUserActivation())) {
-        tryEngageSaved();
+        void tryEngageSaved();
         return;
       }
       engine.reassertRate();
     }, 500);
   }).observe(document.documentElement, { childList: true, subtree: true });
   window.__solplayerTune = {
-    setFrequency: (hz) => {
-      const video = findVideo();
-      if (!video) return false;
-      const ok = engine.setFrequency(video, hz);
+    setFrequency: async (hz) => {
+      const media = findMedia();
+      if (!media) return false;
+      await ensureModeFor(media);
+      const ok = engine.setFrequency(media, hz);
       if (ok) {
         currentHz = hz;
         saveHz(hz);
@@ -1347,7 +1472,10 @@
       }
       return ok;
     },
-    setRateMode: (on) => engine.setRateMode(on),
+    setRateMode: (on) => {
+      modeOverride = true;
+      engine.setRateMode(on);
+    },
     isRateMode: () => engine.isRateMode(),
     isConverting: () => engine.isConverting()
   };
