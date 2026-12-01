@@ -11,11 +11,31 @@
 4. PR → マージ → Actionsの `extension-release` ワークフローを version入力で実行
    （GitHub Releasesに配布zipができる。`pnpm package` でローカル生成も可）
 
-## 1. Chrome Web Store（5分）
+## 1. Chrome Web Store（自動・1分 / 手動でも5分）
 
-- https://chrome.google.com/webstore/devconsole → SolPlayer Tune →
-  パッケージ → 「新しいパッケージをアップロード」→ chrome用zip → 審査に送信
+**自動**: Actionsタブ → **cws-publish** → Run workflow。ビルド→アップロード→
+審査提出まで行う（要・下記セットアップ1回）。
+
+**手動**: https://chrome.google.com/webstore/devconsole → SolPlayer Tune →
+パッケージ → 「新しいパッケージをアップロード」→ chrome用zip → 審査に送信
+
 - リリースノート欄は無い。審査は通常1〜3日、公開後は自動更新で配布される
+- ⚠ 説明文やプライバシー欄（ホスト権限の理由）の変更はAPI不可。
+  対応サイトを増やしたリリースでは**ダッシュボードで手動更新**
+  （文面は docs/release-notes.md の該当バージョン節にコピペ用あり）
+- ⚠ matchesを増やすと既存ユーザーの拡張は新権限承認まで無効化される（Chromeの仕様）
+
+### CWS自動提出のセットアップ（1回だけ）
+
+1. `npx chrome-webstore-upload-keys` を実行すると、Google Cloudプロジェクト作成・
+   Chrome Web Store APIの有効化・OAuthクライアント作成・リフレッシュトークン取得まで
+   対話形式で案内してくれる（client ID / client secret / refresh token の3つが手に入る）
+2. パブリッシャーIDは CWSデベロッパーダッシュボードのアカウント設定
+   （またはダッシュボードURLのpublisherIdパラメータ）で確認
+3. リポジトリの Settings → Secrets and variables → Actions に登録:
+   `CWS_CLIENT_ID` / `CWS_CLIENT_SECRET` / `CWS_REFRESH_TOKEN` / `CWS_PUBLISHER_ID`
+4. 初回実行はログを確認する（2026-10にAPIがV2へ移行した直後のため、
+   失敗したらエラーレスポンスを添えて相談）
 
 ## 2. AMO / Firefox（自動・1分）
 
@@ -92,8 +112,10 @@ sync-ios.sh が「ビルド→Resourcesへコピー→バージョン一致の�
 - フェーズ0（済）: sync-ios.sh でビルド〜コピー〜検証を1コマンド化
 - フェーズ1a（済）: GitHub ActionsでAMOへの提出を自動化（amo-publish.yml。
   web-ext signがビルド・署名提出・ソースzip・審査メモまで実施）
-- フェーズ1b: CWSへの提出も自動化
-  （Chrome Web Store APIのキーをGitHub Secretsに登録して実装）
+- フェーズ1b（済・要セットアップ）: cws-publish.yml でCWS提出を自動化
+  （Chrome Web Store API V2。上記セットアップでSecrets登録後に使用可）
+- フェーズ1c（済）: extension-release.yml が提出キット
+  （3つのzip＋SUBMISSION-v*.md）をGitHub Releaseに自動添付
 - フェーズ2: Xcode Cloud（無料枠25h/月）でiOSを「push→TestFlight」に
 - 前提: `apps/extension-ios`（Xcodeプロジェクト）をgit管理に入れること。
   現状はMac上にのみ存在し、バックアップもCI連携もできない

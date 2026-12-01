@@ -1,0 +1,69 @@
+# Chrome Web Store へ自動提出するワークフロー（Chrome Web Store API V2）。
+# Actionsタブから手動実行すると、mainの内容でビルド → パッケージの
+# アップロード → 審査への提出（publish）まで行う。
+# ※ストア掲載の説明文・プライバシー欄の文章はAPIでは変更できないため、
+#   文言を変えるリリースではダッシュボードで手動更新する（提出キット参照）。
+#
+# 事前準備（1回だけ・docs/release-checklist.md の「CWS自動提出のセットアップ」参照）:
+#   リポジトリの Settings → Secrets and variables → Actions に
+#     CWS_CLIENT_ID / CWS_CLIENT_SECRET / CWS_REFRESH_TOKEN / CWS_PUBLISHER_ID
+#
+# 注意: manifest.json のversionが公開中より上がっていないとアップロードは失敗する。
+name: cws-publish
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  EXTENSION_ID: kkmjijfhckkmikcbnhmjlibbdghbekhe
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @solplayer/extension run build
+      - run: pnpm --filter @solplayer/extension run package
+      - name: アクセストークン取得
+        env:
+          CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+        run: |
+          TOKEN=$(curl -sf https://oauth2.googleapis.com/token \
+            -d client_id="$CLIENT_ID" \
+            -d client_secret="$CLIENT_SECRET" \
+            -d refresh_token="$REFRESH_TOKEN" \
+            -d grant_type=refresh_token | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
+          echo "::add-mask::$TOKEN"
+          echo "TOKEN=$TOKEN" >> "$GITHUB_ENV"
+      - name: パッケージをアップロード
+        env:
+          PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+        run: |
+          curl -sf -X POST \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Content-Type: application/zip" \
+            --data-binary @apps/extension/artifacts/solplayer-tune-chrome.zip \
+            "https://chromewebstore.googleapis.com/upload/v2/publishers/$PUBLISHER_ID/items/$EXTENSION_ID:upload" \
+            | tee upload-result.json
+          python3 -c 'import json; r=json.load(open("upload-result.json")); print(r)'
+      - name: 審査へ提出（publish）
+        env:
+          PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+        run: |
+          curl -sf -X POST \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Content-Type: application/json" \
+            -d '{}' \
+            "https://chromewebstore.googleapis.com/v2/publishers/$PUBLISHER_ID/items/$EXTENSION_ID:publish" \
+            | tee publish-result.json
