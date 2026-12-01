@@ -1,0 +1,58 @@
+# Firefox版をAMO（addons.mozilla.org）へ自動提出するワークフロー。
+# Actionsタブから手動実行（Run workflow）すると、mainの内容で
+# ビルド → 署名提出（公開チャンネル） → ソースコードzip添付 →
+# 審査員向けビルド手順の記入 まで全部やる。
+#
+# 事前準備（1回だけ）: リポジトリの Settings → Secrets and variables → Actions に
+#   AMO_JWT_ISSUER / AMO_JWT_SECRET を登録する
+#   （https://addons.mozilla.org/developers/addon/api/key/ で発行）
+#
+# 注意: 同じバージョン番号は再提出できないため、実行前に
+# apps/extension/public/manifest.json のversionが上がっていること。
+name: amo-publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_notes_ja:
+        description: 'リリースノート（日本語。省略時は定型文）'
+        required: false
+      release_notes_en:
+        description: 'Release notes (English, optional)'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @solplayer/extension run build
+      - run: pnpm --filter @solplayer/extension run package
+      - name: AMO審査用ソースzipを作成（従来手動で添付していたmain.zip相当）
+        run: git archive --format=zip -o "$RUNNER_TEMP/source.zip" HEAD
+      - name: 提出メタデータを作成（リリースノート＋審査員向けビルド手順）
+        env:
+          NOTES_JA: ${{ inputs.release_notes_ja }}
+          NOTES_EN: ${{ inputs.release_notes_en }}
+        run: node apps/extension/scripts/amo-metadata.mjs "$RUNNER_TEMP/amo-metadata.json"
+      - name: AMOへ署名提出（審査完了は待たずに終了する）
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          npx web-ext@10 sign \
+            --source-dir apps/extension/dist-firefox \
+            --channel listed \
+            --upload-source-code "$RUNNER_TEMP/source.zip" \
+            --amo-metadata "$RUNNER_TEMP/amo-metadata.json" \
+            --approval-timeout 0 \
+            --artifacts-dir "$RUNNER_TEMP/web-ext-artifacts"
