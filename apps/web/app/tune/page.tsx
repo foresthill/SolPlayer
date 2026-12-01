@@ -9,7 +9,7 @@ import type { Metadata } from 'next';
 export const metadata: Metadata = {
   title: 'SolPlayer Tune - YouTubeを432Hzで聴くブラウザ拡張（無料）',
   description:
-    'いま見ているYouTube・Suno・Bandcampの音声をその場で432Hz・437Hz・444Hzにリアルタイム変換する無料のブラウザ拡張。Chrome・Firefox（Android対応）・iPhone/iPad対応。保存もダウンロードもデータ収集も一切なし。',
+    'いま見ているYouTube・Suno・Bandcamp・Spotify・Apple Musicの音声をその場で432Hz・437Hz・444Hzにリアルタイム変換する無料のブラウザ拡張。Chrome・Firefox（Android対応）・iPhone/iPad対応。保存もダウンロードもデータ収集も一切なし。',
 };
 
 const STORES = [
@@ -171,6 +171,10 @@ export default function TunePage() {
             'YouTube Music',
             'Suno',
             'Bandcamp',
+            'SoundCloud',
+            'Spotify',
+            'Apple Music',
+            'Amazon Music',
           ].map((site) => (
             <div
               key={site}
@@ -188,10 +192,12 @@ export default function TunePage() {
         </div>
         <p style={{ ...p, marginTop: 12, fontSize: 12.5 }}>
           サイトごとに安全な変換方式を自動判定します。テンポを保ったまま
-          ピッチだけ変換できるサイトではテンポ維持方式、DRM保護などで
-          それができないメディアではレコードの回転数を変えるのと同じ
-          「再生速度方式」に自動で切り替えます（どちらの方式かはパネルに
-          正直に表示します）。対応サイトは今後も追加予定です。
+          ピッチだけ変換できるサイトではテンポ維持方式、Spotify・Apple
+          Music・Amazon MusicなどのDRM保護ストリームではレコードの回転数を
+          変えるのと同じ「再生速度方式」に自動で切り替えます（どちらの方式か
+          はパネルに正直に表示します）。DRM保護された音声はブラウザの仕様上
+          どのツールでもテンポ維持変換はできないため、これが技術的な上限です。
+          対象は各サービスのWebプレイヤー（ブラウザで開く版）です。
         </p>
       </section>
 
