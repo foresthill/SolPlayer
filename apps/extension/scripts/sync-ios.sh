@@ -29,4 +29,5 @@ if [ "$SRC_VER" != "$DST_VER" ]; then
   exit 1
 fi
 
-echo "OK: Resourcesはv$DST_VERです。Xcodeで両ターゲットのVersionを上げてArchiveしてください"
+# 変数の直後に日本語を続けるとmacOSのbash 3.2が変数名を誤解釈するため波括弧必須
+echo "OK: Resourcesはv${DST_VER}です。Xcodeで両ターゲットのVersionを上げてArchiveしてください"
