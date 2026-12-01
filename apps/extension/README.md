@@ -2,16 +2,24 @@
 
 YouTube・Suno・Bandcampなどのページに「♪ 440Hz」トグルボタンを注入し、**その場で432Hz/444Hzに変換して聴ける**Chrome拡張。
 
-## 対応サイト（v0.3.0）
+## 対応サイト（v0.4.0）
 
 | サイト | 対応ドメイン | 変換方式 |
 | --- | --- | --- |
 | YouTube | www.youtube.com / m.youtube.com | ピッチのみ（テンポ維持） |
 | YouTube Music | music.youtube.com | ピッチのみ（テンポ維持） |
 | Suno | suno.com / *.suno.com | 自動判定（下記） |
-| Bandcamp | bandcamp.com / *.アーティスト名.bandcamp.com | 自動判定（下記） |
+| Bandcamp | bandcamp.com / アーティスト名.bandcamp.com | 自動判定（下記） |
+| SoundCloud | soundcloud.com / *.soundcloud.com | 自動判定（下記） |
+| Spotify | open.spotify.com（Webプレイヤー） | 再生速度方式（DRMのため） |
+| Apple Music | music.apple.com | 再生速度方式（DRMのため） |
+| Amazon Music | music.amazon.co.jp / .com ほか主要リージョン | 再生速度方式（DRMのため） |
 
-iOS（Safari機能拡張）では全サイト再生速度方式（WebKitの制約。下記参照）。
+- iOS（Safari機能拡張）では全サイト再生速度方式（WebKitの制約。下記参照）
+- Spotify等のDRM保護ストリームは、ブラウザの仕様上**どのツールでも**Web Audioに
+  音声を取り出せない（テンポ維持変換は原理的に不可能）。`playbackRate`はDRMと
+  無関係に効くため、速度方式で変換する
+- 対象はブラウザのWebプレイヤーのみ（ネイティブアプリには拡張は届かない）
 
 ### 変換方式はメディアごとに自動判定する
 
@@ -55,6 +63,8 @@ iOSのWebKitはMSE/HLS再生の`<video>`に対して`createMediaElementSource`�
 - v0.3.0: 方式の自動判定をE2Eで実測確認（同一オリジン→ピッチのみ /
   CORS可クロスオリジン→昇格してピッチのみ / CORS不可→速度方式でWeb Audio
   非接続（無音化事故の構造的回避） / DRM検出→速度方式 / `<audio>`要素対応）
+- v0.4.0: SPA曲切替で後からDRMが現れても判定キャッシュを素通りせず速度方式へ
+  切り替えること、DRMサイトでのサイト側速度リセットの自己修復を実測確認
 
 ## 使い方（開発版の読み込み）
 

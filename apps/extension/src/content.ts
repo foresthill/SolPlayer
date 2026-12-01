@@ -438,6 +438,17 @@ async function probeMode(media: HTMLMediaElement): Promise<'webaudio' | 'rate'> 
 /** 対象メディアに適した方式をエンジンへ反映する（結果はソース origin 単位で記憶） */
 async function ensureModeFor(media: HTMLMediaElement): Promise<void> {
   if (IS_IOS || modeOverride) return; // iOSは常に再生速度方式
+  // DRM(EME)はSPA内の曲切替などで後から有効化されることがあり、ソースの
+  // origin（blob:等）が同じだと判定キャッシュを素通りしてしまう。一度でも
+  // Web Audioに接続すると取り返しがつかないため、判定済みでも毎回確認する
+  if (
+    !engine.isRateMode() &&
+    (media as HTMLMediaElement & { mediaKeys?: unknown }).mediaKeys
+  ) {
+    engine.setRateMode(true);
+    decidedKey = mediaSrcKey(media);
+    return;
+  }
   const key = mediaSrcKey(media);
   if (!key || key === decidedKey) return;
   if (deciding) {
