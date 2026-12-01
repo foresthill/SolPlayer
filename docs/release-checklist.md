@@ -30,9 +30,13 @@
 ```bash
 cd /Users/foresthill/Development/AI-Driven/SolPlayer
 git pull
-cd apps/extension && pnpm build
-cp -R dist/. "../extension-ios/SolPlayer Tune/SolPlayer Tune Extension/Resources/"
+bash apps/extension/scripts/sync-ios.sh
 ```
+
+sync-ios.sh が「ビルド→Resourcesへコピー→バージョン一致の検証」まで行う。
+**最後に `OK: Resourcesはv<新バージョン>` と出たことを確認してからArchiveする**
+（2026-11: コピー漏れで古い中身のまま審査を通してしまいiOS 1.2で出し直した事故の再発防止。
+手動でやる場合も Archive前に Resources/manifest.json のversionを必ず確認する）
 
 1. Xcodeで `apps/extension-ios/SolPlayer Tune/SolPlayer Tune.xcodeproj` を開く
 2. **両ターゲット**（本体＋Extension）の General → Version を新しい番号に
@@ -72,6 +76,15 @@ cp -R dist/. "../extension-ios/SolPlayer Tune/SolPlayer Tune Extension/Resources
   License Agreement / ASCのBusiness → Agreements）を確認（CLAUDE.md教訓）
 - 掲載テキストの保存エラー → 記号が原因（— • 〜 → ♪ はASCII相当に置換）
 - **リポジトリの修正はストア反映まで完了ではない**（CLAUDE.md教訓）
+
+## 自動化ロードマップ（やりたくなったら）
+
+- フェーズ0（済）: sync-ios.sh でビルド〜コピー〜検証を1コマンド化
+- フェーズ1: GitHub ActionsでCWS/AMOへの提出を自動化
+  （Chrome Web Store API / AMO APIのキーをGitHub Secretsに登録して実装）
+- フェーズ2: Xcode Cloud（無料枠25h/月）でiOSを「push→TestFlight」に
+- 前提: `apps/extension-ios`（Xcodeプロジェクト）をgit管理に入れること。
+  現状はMac上にのみ存在し、バックアップもCI連携もできない
 
 ## 期限付きの予告（Appleからの警告）
 
