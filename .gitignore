@@ -86,3 +86,5 @@ injected_container.swift
 
 # Next.js generated type declarations
 next-env.d.ts
+
+apps/extension-ios/**/xcuserdata/
