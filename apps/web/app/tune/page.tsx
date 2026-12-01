@@ -9,7 +9,7 @@ import type { Metadata } from 'next';
 export const metadata: Metadata = {
   title: 'SolPlayer Tune - YouTubeを432Hzで聴くブラウザ拡張（無料）',
   description:
-    'いま見ているYouTubeの音声をその場で432Hz・437Hz・444Hzにリアルタイム変換する無料のブラウザ拡張。Chrome・Firefox（Android対応）・iPhone/iPad対応。保存もダウンロードもデータ収集も一切なし。',
+    'いま見ているYouTube・Suno・Bandcampの音声をその場で432Hz・437Hz・444Hzにリアルタイム変換する無料のブラウザ拡張。Chrome・Firefox（Android対応）・iPhone/iPad対応。保存もダウンロードもデータ収集も一切なし。',
 };
 
 const STORES = [
@@ -159,6 +159,39 @@ export default function TunePage() {
           動画の下に現れる「♪ 440Hz」ボタンをタップするだけ。選んだ周波数は
           保存され、次の動画からは自動で適用されます。440Hzに戻せば完全に
           元の音（処理バイパス）です。
+        </p>
+      </section>
+
+      {/* 対応サイト */}
+      <section style={{ ...card, marginBottom: 16 }}>
+        <h2 style={h2}>対応サイト</h2>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {[
+            'YouTube',
+            'YouTube Music',
+            'Suno',
+            'Bandcamp',
+          ].map((site) => (
+            <div
+              key={site}
+              style={{
+                padding: '10px 14px',
+                borderRadius: 9999,
+                font: '600 13px/1.3 system-ui, sans-serif',
+                background: 'rgba(255,255,255,0.65)',
+                border: '1px solid var(--glass-border)',
+              }}
+            >
+              {site}
+            </div>
+          ))}
+        </div>
+        <p style={{ ...p, marginTop: 12, fontSize: 12.5 }}>
+          サイトごとに安全な変換方式を自動判定します。テンポを保ったまま
+          ピッチだけ変換できるサイトではテンポ維持方式、DRM保護などで
+          それができないメディアではレコードの回転数を変えるのと同じ
+          「再生速度方式」に自動で切り替えます（どちらの方式かはパネルに
+          正直に表示します）。対応サイトは今後も追加予定です。
         </p>
       </section>
 

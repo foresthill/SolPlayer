@@ -1,8 +1,17 @@
 /**
  * SolPlayer Tune - コンテンツスクリプト
  *
- * YouTubeページの<video>要素の音声を createMediaElementSource で
- * Web Audioへ引き込み、SoundTouchでリアルタイムにピッチのみ変換する。
+ * 対応サイト（YouTube / YouTube Music / Suno / Bandcamp）の<video>/<audio>
+ * 要素の音声を createMediaElementSource でWeb Audioへ引き込み、
+ * SoundTouchでリアルタイムにピッチのみ変換する。
+ *
+ * v0.3.0: サイトごとに使える方式を自動判定する。
+ * - DRM(EME)あり → 再生速度方式（Web Audioでは誰にも処理できないため）
+ * - blob:/同一オリジン → ピッチのみ方式（テンポ維持）
+ * - クロスオリジン → CORSを実測プローブし、可能ならcrossorigin属性を
+ *   付けて読み直してピッチのみ方式へ昇格。不可なら再生速度方式
+ *   （CORS不可の音源にcreateMediaElementSourceを使うと音が永久に
+ *    無音化するため、昇格の成否を確かめてからでないと接続しない）
  *
  * この方式のポイント:
  * - createMediaElementSourceは要素の音声出力を「完全に」Web Audioへ
@@ -71,7 +80,7 @@ const IS_IOS =
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 /** preservesPitchのベンダー差異吸収用 */
-type PitchControlledVideo = HTMLVideoElement & {
+type PitchControlledMedia = HTMLMediaElement & {
   preservesPitch?: boolean;
   webkitPreservesPitch?: boolean;
 };
@@ -128,7 +137,7 @@ class TuneEngine {
   private outputNode: ScriptProcessorNode | null = null;
   private muteGain: GainNode | null = null;
   private soundtouch: InstanceType<typeof SoundTouch> | null = null;
-  private video: HTMLVideoElement | null = null;
+  private video: HTMLMediaElement | null = null;
   private converting = false;
 
   /* ---- 再生速度方式（iOSフォールバック） ---- */
@@ -153,8 +162,8 @@ class TuneEngine {
     if (this.rateRatio !== 1) this.applyRate(video);
   };
 
-  private applyRate(video: HTMLVideoElement): void {
-    const v = video as PitchControlledVideo;
+  private applyRate(video: HTMLMediaElement): void {
+    const v = video as PitchControlledMedia;
     // 倍率1(=440Hz)なら素の状態へ戻す
     v.preservesPitch = this.rateRatio === 1;
     v.webkitPreservesPitch = this.rateRatio === 1;
@@ -166,14 +175,14 @@ class TuneEngine {
     const video = this.video;
     if (!video) return;
     video.removeEventListener('ratechange', this.onRateChange);
-    const v = video as PitchControlledVideo;
+    const v = video as PitchControlledMedia;
     v.preservesPitch = true;
     v.webkitPreservesPitch = true;
     this.expectedRate = this.baseRate;
     video.playbackRate = this.baseRate;
   }
 
-  private setFrequencyByRate(video: HTMLVideoElement, hz: number): boolean {
+  private setFrequencyByRate(video: HTMLMediaElement, hz: number): boolean {
     if (this.video !== video) {
       this.detachRateVideo();
       this.video = video;
@@ -217,7 +226,7 @@ class TuneEngine {
   }
 
   /** 現在の対象videoに接続（初回のみcreateMediaElementSource） */
-  private ensureGraph(video: HTMLVideoElement): boolean {
+  private ensureGraph(video: HTMLMediaElement): boolean {
     if (this.source && this.video === video) return true;
     // createMediaElementSourceは要素につき1回しか呼べないため、
     // 別のvideoに切り替わった場合のみ作り直す（YouTubeは基本同一要素）
@@ -312,11 +321,11 @@ class TuneEngine {
   }
 
   /** 変換中だが対象videoが差し替わった（SPA遷移等）ときtrue */
-  needsReattach(video: HTMLVideoElement): boolean {
+  needsReattach(video: HTMLMediaElement): boolean {
     return this.converting && this.video !== null && this.video !== video;
   }
 
-  setFrequency(video: HTMLVideoElement, hz: number): boolean {
+  setFrequency(video: HTMLMediaElement, hz: number): boolean {
     if (this.rateMode) {
       return this.setFrequencyByRate(video, hz);
     }
@@ -331,6 +340,121 @@ class TuneEngine {
 }
 
 const engine = new TuneEngine();
+
+/* ---------- 変換方式の自動判定（v0.3.0） ---------- */
+
+/**
+ * このメディアで安全にピッチのみ方式（Web Audio）が使えるかを判定する。
+ * CORS不可の音源にcreateMediaElementSourceを使うと要素が永久に無音化する
+ * ため、接続前にここで判定する。クロスオリジンでもCORSが通るなら
+ * crossorigin属性を付けて読み直し、ピッチのみ方式へ昇格する。
+ */
+let decidedKey = '';
+let deciding: Promise<void> | null = null;
+let modeOverride = false; // テスト・デバッグで方式を手動指定したら自動判定を止める
+
+function mediaSrcKey(media: HTMLMediaElement): string {
+  const src = media.currentSrc || media.src;
+  if (!src) return '';
+  try {
+    const u = new URL(src, location.href);
+    return u.protocol === 'blob:' || u.protocol === 'data:'
+      ? u.protocol
+      : u.origin;
+  } catch {
+    return 'invalid';
+  }
+}
+
+async function reloadWith(
+  media: HTMLMediaElement,
+  cross: string | null
+): Promise<boolean> {
+  const t = media.currentTime;
+  const wasPlaying = !media.paused && !media.ended;
+  media.crossOrigin = cross;
+  media.load();
+  const ok = await new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => done(false), 4000);
+    const done = (v: boolean) => {
+      clearTimeout(timer);
+      media.removeEventListener('loadedmetadata', onOk);
+      media.removeEventListener('error', onNg);
+      resolve(v);
+    };
+    const onOk = () => done(true);
+    const onNg = () => done(false);
+    media.addEventListener('loadedmetadata', onOk);
+    media.addEventListener('error', onNg);
+  });
+  if (ok) {
+    try {
+      if (Number.isFinite(t) && t > 0) media.currentTime = t;
+      if (wasPlaying) await media.play();
+    } catch {
+      // 再開に失敗しても読み込み自体は成功として扱う
+    }
+  }
+  return ok;
+}
+
+async function probeMode(media: HTMLMediaElement): Promise<'webaudio' | 'rate'> {
+  if ((media as HTMLMediaElement & { mediaKeys?: unknown }).mediaKeys) {
+    return 'rate'; // DRM(EME)はWeb Audioに音声が流れない
+  }
+  const src = media.currentSrc || media.src;
+  if (!src) return 'webaudio';
+  let u: URL;
+  try {
+    u = new URL(src, location.href);
+  } catch {
+    return 'rate';
+  }
+  if (u.protocol === 'blob:' || u.protocol === 'data:') return 'webaudio';
+  if (u.origin === location.origin) return 'webaudio';
+  // クロスオリジン: CORSで読めるか実測（読めないのに接続すると永久無音化）
+  try {
+    const res = await fetch(src, {
+      method: 'GET',
+      headers: { Range: 'bytes=0-1' },
+      mode: 'cors',
+      credentials: 'omit',
+    });
+    if (!res.ok && res.status !== 206) return 'rate';
+  } catch {
+    return 'rate';
+  }
+  // CORSが通る → crossorigin付きで読み直してピッチのみ方式へ昇格
+  if (media.crossOrigin !== 'anonymous') {
+    const upgraded = await reloadWith(media, 'anonymous');
+    if (!upgraded) {
+      await reloadWith(media, null); // 元に戻す
+      return 'rate';
+    }
+  }
+  return 'webaudio';
+}
+
+/** 対象メディアに適した方式をエンジンへ反映する（結果はソース origin 単位で記憶） */
+async function ensureModeFor(media: HTMLMediaElement): Promise<void> {
+  if (IS_IOS || modeOverride) return; // iOSは常に再生速度方式
+  const key = mediaSrcKey(media);
+  if (!key || key === decidedKey) return;
+  if (deciding) {
+    await deciding;
+    if (key === decidedKey) return;
+  }
+  deciding = (async () => {
+    const mode = await probeMode(media);
+    engine.setRateMode(mode === 'rate');
+    decidedKey = key;
+  })();
+  try {
+    await deciding;
+  } finally {
+    deciding = null;
+  }
+}
 
 /** 小数第10位まで受け付け、末尾の0は省いて表示する */
 function formatHz(hz: number): string {
@@ -383,10 +507,19 @@ function saveMyPresets(presets: number[]): void {
   }
 }
 
-function findVideo(): HTMLVideoElement | null {
+function findMedia(): HTMLMediaElement | null {
+  // YouTube本体のプレイヤーを最優先。その他のサイトでは
+  // 「再生中」→「ソースを持つ」→「最初のメディア要素」の順で選ぶ
+  const yt = document.querySelector<HTMLMediaElement>('video.html5-main-video');
+  if (yt) return yt;
+  const all = Array.from(
+    document.querySelectorAll<HTMLMediaElement>('video, audio')
+  );
   return (
-    document.querySelector<HTMLVideoElement>('video.html5-main-video') ??
-    document.querySelector<HTMLVideoElement>('video')
+    all.find((m) => !m.paused && !m.ended) ??
+    all.find((m) => (m.currentSrc || m.src) !== '') ??
+    all[0] ??
+    null
   );
 }
 
@@ -423,10 +556,12 @@ interface TuneUi {
 let ui: TuneUi | null = null;
 let currentHz = loadHz();
 
-function applyHz(hz: number): boolean {
-  const video = findVideo();
-  if (!video) return false;
-  const ok = engine.setFrequency(video, hz);
+async function applyHz(hz: number): Promise<boolean> {
+  const media = findMedia();
+  if (!media) return false;
+  // 適用前にこのメディアで安全な方式（ピッチのみ/速度）を判定する
+  await ensureModeFor(media);
+  const ok = engine.setFrequency(media, hz);
   if (ok) {
     currentHz = hz;
     saveHz(hz);
@@ -581,9 +716,6 @@ function buildUi(): TuneUi {
   styleChip(saveBtn, false);
 
   const note = document.createElement('div');
-  note.textContent = engine.isRateMode()
-    ? '440Hzで無変換に戻ります。音声の保存はしません。iOSでは再生速度方式で変換するため、再生がわずかに変わります（432Hzで約1.8%ゆっくり。映像も同期するのでズレは生じません）。'
-    : '440Hzで無変換に戻ります。音声の保存はしません。変換中は処理の都合上、映像より音が約0.2〜0.3秒遅れます（音楽用途では実用上問題ありません）。';
   Object.assign(note.style, {
     font: '500 10px/1.5 system-ui, sans-serif',
     opacity: '0.55',
@@ -605,6 +737,12 @@ function buildUi(): TuneUi {
   };
 
   const render = () => {
+    // 変換方式はサイトごとに自動判定されるため、注意書きも実態に同期させる
+    note.textContent = engine.isRateMode()
+      ? IS_IOS
+        ? '440Hzで無変換に戻ります。音声の保存はしません。iOSでは再生速度方式で変換するため、再生がわずかに変わります（432Hzで約1.8%ゆっくり。映像も同期するのでズレは生じません）。'
+        : '440Hzで無変換に戻ります。音声の保存はしません。このサイトでは再生速度方式で変換します（432Hzで約1.8%ゆっくり。DRM保護・CORS制限のあるメディアで音が消えるのを防ぐための方式です）。'
+      : '440Hzで無変換に戻ります。音声の保存はしません。変換中は処理の都合上、映像より音が約0.2〜0.3秒遅れます（音楽用途では実用上問題ありません）。';
     btn.textContent = `♪ ${formatHz(currentHz)}Hz`;
     const active = currentHz !== BASE_HZ;
     // 「選択している」と「実際に変換が効いている」を区別して表示する。
@@ -638,8 +776,10 @@ function buildUi(): TuneUi {
         chip.dataset.hz = formatHz(hz);
         styleChip(chip, hz === currentHz);
         chip.addEventListener('click', () => {
-          if (!applyHz(hz)) showError('動画がありません');
-          render();
+          void applyHz(hz).then((ok) => {
+            if (!ok) showError('再生中のメディアがありません');
+            render();
+          });
         });
         return chip;
       })
@@ -663,8 +803,10 @@ function buildUi(): TuneUi {
         styleChip(apply, hz === currentHz);
         apply.style.borderRadius = '9999px 0 0 9999px';
         apply.addEventListener('click', () => {
-          if (!applyHz(hz)) showError('動画がありません');
-          render();
+          void applyHz(hz).then((ok) => {
+            if (!ok) showError('再生中のメディアがありません');
+            render();
+          });
         });
         const del = document.createElement('button');
         del.type = 'button';
@@ -696,8 +838,10 @@ function buildUi(): TuneUi {
   applyBtn.addEventListener('click', () => {
     const hz = parseInput();
     if (hz === null) return;
-    if (!applyHz(hz)) showError('動画がありません');
-    render();
+    void applyHz(hz).then((ok) => {
+      if (!ok) showError('再生中のメディアがありません');
+      render();
+    });
   });
 
   saveBtn.addEventListener('click', () => {
@@ -709,8 +853,10 @@ function buildUi(): TuneUi {
       presets.unshift(hz);
       saveMyPresets(presets);
     }
-    if (!applyHz(hz)) showError('動画がありません');
-    render();
+    void applyHz(hz).then((ok) => {
+      if (!ok) showError('再生中のメディアがありません');
+      render();
+    });
   });
 
   btn.addEventListener('click', () => {
@@ -810,27 +956,39 @@ function hasUserActivation(): boolean {
 }
 
 /** 保存周波数の適用を1回試みる（成功したらUIも実態に合わせて更新） */
-function tryEngageSaved(): boolean {
+async function tryEngageSaved(): Promise<boolean> {
   if (currentHz === BASE_HZ) return true;
-  const video = findVideo();
-  if (video && engine.setFrequency(video, currentHz)) {
+  const media = findMedia();
+  if (!media) return false;
+  await ensureModeFor(media);
+  if (engine.setFrequency(media, currentHz)) {
     ui?.render();
     return true;
   }
   return false;
 }
 
-/** 動画がまだ無い場合に備えて、適用をリトライ付きで開始する */
+/** メディアがまだ無い場合に備えて、適用をリトライ付きで開始する */
+let engageBusy = false;
 function engageWithRetry(): void {
-  if (tryEngageSaved()) return;
   if (engageTimer !== null) return; // リトライ中なら多重起動しない
   let tries = 0;
-  engageTimer = window.setInterval(() => {
-    if (tryEngageSaved() || ++tries >= ENGAGE_MAX_RETRIES) {
-      if (engageTimer !== null) window.clearInterval(engageTimer);
-      engageTimer = null;
-    }
-  }, ENGAGE_RETRY_MS);
+  const attempt = () => {
+    if (engageBusy) return;
+    engageBusy = true;
+    void tryEngageSaved()
+      .then((ok) => {
+        if (ok || ++tries >= ENGAGE_MAX_RETRIES) {
+          if (engageTimer !== null) window.clearInterval(engageTimer);
+          engageTimer = null;
+        }
+      })
+      .finally(() => {
+        engageBusy = false;
+      });
+  };
+  engageTimer = window.setInterval(attempt, ENGAGE_RETRY_MS);
+  attempt();
 }
 
 function autoEngageSavedFrequency(): void {
@@ -858,7 +1016,7 @@ autoEngageSavedFrequency();
 document.addEventListener(
   'play',
   (e) => {
-    if (!(e.target instanceof HTMLVideoElement)) return;
+    if (!(e.target instanceof HTMLMediaElement)) return;
     if (currentHz === BASE_HZ) return;
     if (engine.isConverting()) {
       // 変換中でも、サイト側にpreservesPitch等を戻されている可能性が
@@ -878,7 +1036,7 @@ document.addEventListener(
 document.addEventListener(
   'loadedmetadata',
   (e) => {
-    if (e.target instanceof HTMLVideoElement) {
+    if (e.target instanceof HTMLMediaElement) {
       engine.reassertRate();
     }
   },
@@ -893,13 +1051,15 @@ new MutationObserver(() => {
   setTimeout(() => {
     injectQueued = false;
     injectUi();
-    const video = findVideo();
+    const video = findMedia();
     if (!video || currentHz === BASE_HZ) return;
     // SPA遷移でvideo要素ごと差し替わった場合、変換を新しいvideoへ引き継ぐ
     if (engine.needsReattach(video)) {
-      if (engine.setFrequency(video, currentHz)) {
-        ui?.render();
-      }
+      void ensureModeFor(video).then(() => {
+        if (engine.setFrequency(video, currentHz)) {
+          ui?.render();
+        }
+      });
       return;
     }
     // 「選択はあるのに未変換」が残っていたら安全に適用できる条件下で修復する
@@ -907,7 +1067,7 @@ new MutationObserver(() => {
       !engine.isConverting() &&
       (engine.isRateMode() || hasUserActivation())
     ) {
-      tryEngageSaved();
+      void tryEngageSaved();
       return;
     }
     // 変換中でもレートモードの設定が戻されていないか定期的に貼り直す
@@ -917,10 +1077,11 @@ new MutationObserver(() => {
 
 // テスト用フック（E2E検証で使用）
 (window as unknown as { __solplayerTune?: unknown }).__solplayerTune = {
-  setFrequency: (hz: number) => {
-    const video = findVideo();
-    if (!video) return false;
-    const ok = engine.setFrequency(video, hz);
+  setFrequency: async (hz: number) => {
+    const media = findMedia();
+    if (!media) return false;
+    await ensureModeFor(media);
+    const ok = engine.setFrequency(media, hz);
     if (ok) {
       currentHz = hz;
       saveHz(hz);
@@ -928,7 +1089,10 @@ new MutationObserver(() => {
     }
     return ok;
   },
-  setRateMode: (on: boolean) => engine.setRateMode(on),
+  setRateMode: (on: boolean) => {
+    modeOverride = true;
+    engine.setRateMode(on);
+  },
   isRateMode: () => engine.isRateMode(),
   isConverting: () => engine.isConverting(),
 };
