@@ -45,6 +45,20 @@ English (U.S.):
 - Bug fixes and stability improvements
 ```
 
+### CWS（プライバシータブ: ホスト権限の理由・差し替え）
+
+旧文は「YouTube以外のホストへのアクセスは要求しません」と明言しているため、
+**追記ではなく全文差し替え**（manifestと矛盾すると審査で引っかかる）:
+
+```
+本拡張は対応する音楽・動画サイト（www.youtube.com / m.youtube.com / music.youtube.com / suno.com / bandcamp.com / soundcloud.com / open.spotify.com / music.apple.com / music.amazon.co.jp ほかAmazon Music各国ドメイン）のみにコンテンツスクリプトを挿入します。これが必要な理由は次の2点で、いずれも単一用途（再生中音声のリアルタイムピッチ変換）の実現に不可欠です。
+
+1. 周波数切替ボタンを再生ページ上に表示するため
+2. ページ内のvideo/audio要素の音声をブラウザ内でリアルタイムにピッチ変換するため（Web Audio APIでの接続。DRM保護メディアではplaybackRateとpreservesPitchの調整）。この処理は対象ページのDOM上でしか実行できません
+
+ページの閲覧内容・履歴の読み取りや外部への送信は行いません。activeTab等では再生ページ表示時に常時ボタンを表示できないため、上記ホストへのマッチパターンを使用しています。対応サイト以外のホストへのアクセスは要求しません。
+```
+
 ### CWS（説明文の更新案・ノート欄は無い）
 
 デベロッパーダッシュボードのストア掲載情報 → 説明の冒頭を以下に差し替え:
