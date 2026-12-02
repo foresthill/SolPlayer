@@ -25,11 +25,15 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @solplayer/extension run build
       - run: pnpm --filter @solplayer/extension run package
+      - name: 提出キット生成（ソースzip＋3ストア手順・ノートまとめ）
+        run: node apps/extension/scripts/release-kit.mjs
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: extension-v${{ inputs.version }}
           name: SolPlayer Tune v${{ inputs.version }}
-          files: apps/extension/artifacts/*.zip
+          files: |
+            apps/extension/artifacts/*.zip
+            apps/extension/artifacts/SUBMISSION-*.md
           body: |
             YouTubeの音声をその場で432Hz/444Hzに変換して聴くブラウザ拡張です（音声の保存・ダウンロードは一切しません）。
 

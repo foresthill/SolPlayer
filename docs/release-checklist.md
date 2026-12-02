@@ -11,17 +11,47 @@
 4. PR → マージ → Actionsの `extension-release` ワークフローを version入力で実行
    （GitHub Releasesに配布zipができる。`pnpm package` でローカル生成も可）
 
-## 1. Chrome Web Store（5分）
+## 1. Chrome Web Store（自動・1分 / 手動でも5分）
 
-- https://chrome.google.com/webstore/devconsole → SolPlayer Tune →
-  パッケージ → 「新しいパッケージをアップロード」→ chrome用zip → 審査に送信
+**自動**: Actionsタブ → **cws-publish** → Run workflow。ビルド→アップロード→
+審査提出まで行う（要・下記セットアップ1回）。
+
+**手動**: https://chrome.google.com/webstore/devconsole → SolPlayer Tune →
+パッケージ → 「新しいパッケージをアップロード」→ chrome用zip → 審査に送信
+
 - リリースノート欄は無い。審査は通常1〜3日、公開後は自動更新で配布される
+- ⚠ 説明文やプライバシー欄（ホスト権限の理由）の変更はAPI不可。
+  対応サイトを増やしたリリースでは**ダッシュボードで手動更新**
+  （文面は docs/release-notes.md の該当バージョン節にコピペ用あり）
+- ⚠ matchesを増やすと既存ユーザーの拡張は新権限承認まで無効化される（Chromeの仕様）
 
-## 2. AMO / Firefox（10分）
+### CWS自動提出のセットアップ（1回だけ）
 
-- 手順詳細: **docs/mobile-firefox.md の「AMO提出チートシート」**を参照
-- 要点: firefox用zip / Firefox+Android両チェック / Androidテスト済み=Yes /
-  **ソース提出は常にYes**（GitHubのmain.zip＋定型ビルド手順）/ Version Notes日英
+1. `npx chrome-webstore-upload-keys` を実行すると、Google Cloudプロジェクト作成・
+   Chrome Web Store APIの有効化・OAuthクライアント作成・リフレッシュトークン取得まで
+   対話形式で案内してくれる（client ID / client secret / refresh token の3つが手に入る）
+2. パブリッシャーIDは CWSデベロッパーダッシュボードのアカウント設定
+   （またはダッシュボードURLのpublisherIdパラメータ）で確認
+3. リポジトリの Settings → Secrets and variables → Actions に登録:
+   `CWS_CLIENT_ID` / `CWS_CLIENT_SECRET` / `CWS_REFRESH_TOKEN` / `CWS_PUBLISHER_ID`
+4. 初回実行はログを確認する（2026-10にAPIがV2へ移行した直後のため、
+   失敗したらエラーレスポンスを添えて相談）
+
+## 2. AMO / Firefox（自動・1分）
+
+GitHubのActionsタブ → **amo-publish** → Run workflow（branch: main）。
+リリースノート日英を入力して実行するだけ（省略すると定型文が入る）。
+ビルド → 署名提出（公開チャンネル） → ソースzip添付 → 審査員向け
+ビルド手順の記入 まで全部ワークフローがやる。
+
+- 事前準備（1回だけ）: https://addons.mozilla.org/developers/addon/api/key/ で
+  APIキーを発行し、リポジトリの Settings → Secrets and variables → Actions に
+  `AMO_JWT_ISSUER`（JWT issuer）と `AMO_JWT_SECRET`（JWT secret）を登録
+- 同じバージョン番号は再提出できない。失敗してやり直すときは
+  manifest.jsonのversionを上げてから
+- 手動でやる場合の手順は従来どおり **docs/mobile-firefox.md の
+  「AMO提出チートシート」**に残してある（Firefox+Android両チェック /
+  ソース提出は常にYes＋main.zip＋定型ビルド手順 / Version Notes日英）
 
 ## 3. App Store / iOS（30分＋審査1〜2日）
 
@@ -80,8 +110,12 @@ sync-ios.sh が「ビルド→Resourcesへコピー→バージョン一致の�
 ## 自動化ロードマップ（やりたくなったら）
 
 - フェーズ0（済）: sync-ios.sh でビルド〜コピー〜検証を1コマンド化
-- フェーズ1: GitHub ActionsでCWS/AMOへの提出を自動化
-  （Chrome Web Store API / AMO APIのキーをGitHub Secretsに登録して実装）
+- フェーズ1a（済）: GitHub ActionsでAMOへの提出を自動化（amo-publish.yml。
+  web-ext signがビルド・署名提出・ソースzip・審査メモまで実施）
+- フェーズ1b（済・要セットアップ）: cws-publish.yml でCWS提出を自動化
+  （Chrome Web Store API V2。上記セットアップでSecrets登録後に使用可）
+- フェーズ1c（済）: extension-release.yml が提出キット
+  （3つのzip＋SUBMISSION-v*.md）をGitHub Releaseに自動添付
 - フェーズ2: Xcode Cloud（無料枠25h/月）でiOSを「push→TestFlight」に
 - 前提: `apps/extension-ios`（Xcodeプロジェクト）をgit管理に入れること。
   現状はMac上にのみ存在し、バックアップもCI連携もできない
