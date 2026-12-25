@@ -7,6 +7,55 @@
 
 ---
 
+## v0.5.0（2026-12）
+
+変換エンジンをAudioWorkletへ刷新（遅延を約半分に短縮）＋取り違え残存バグ修正。
+
+- AudioWorklet（128フレーム処理）で変換し、SoundTouchJS内部の
+  「入力16384フレーム待ち」も最小ブロックに差し替え。映像と音のズレが
+  約0.2〜0.3秒 → **約0.15秒**に短縮（E2E実測: 切替伝播510ms→236ms）
+- 使えない環境では従来のScriptProcessor方式へ自動フォールバック
+- プレイヤー要素が差し替わった直後、convertingフラグが残って新要素に
+  変換が当たらない実バグを修正（旧E2Eは計測残骸による偽PASSだった）
+- iOSは従来どおり速度方式（Worklet無関係）だが、上記バグ修正は効く
+
+### AMO（Version Notes・日英）
+
+日本語:
+
+```
+・変換エンジンを刷新し、映像と音のズレ（処理遅延）を約半分に短縮しました（非対応環境では従来方式に自動切替）
+・プレイヤーの切り替わり直後に変換が効かないことがある問題を修正しました
+```
+
+English:
+
+```
+- Rebuilt the conversion engine with AudioWorklet, roughly halving the audio processing delay (falls back to the previous method where unsupported)
+- Fixed an issue where conversion could fail to apply right after the player element was replaced
+```
+
+### App Store（このバージョンの新機能・日英）
+
+日本語（Japanese）:
+
+```
+・プレイヤーの切り替わり直後に変換が効かないことがある問題を修正しました
+・安定性の改善
+```
+
+English (U.S.):
+
+```
+- Fixed an issue where conversion could fail to apply right after the player changed
+- Stability improvements
+```
+
+### CWS
+
+説明文・プライバシー欄の変更なし。権限の変更もなし（既存ユーザーの
+無効化は発生しない）。
+
 ## v0.4.2（2026-12）
 
 実機（デスクトップChrome×YouTube）で発見されたバグの修正。ページ内に複数の

@@ -1,10 +1,10 @@
 {
   "name": "@solplayer/extension",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "private": true,
   "description": "SolPlayer Tune - YouTubeのプレイヤーに432Hz変換トグルを注入するChrome拡張",
   "scripts": {
-    "build": "esbuild src/content.ts --bundle --format=iife --outfile=dist/content.js && node scripts/copy-assets.mjs",
+    "build": "esbuild src/content.ts src/worklet.ts --bundle --format=iife --outdir=dist && node scripts/copy-assets.mjs",
     "package": "node scripts/pack.mjs",
     "type-check": "tsc --noEmit"
   },

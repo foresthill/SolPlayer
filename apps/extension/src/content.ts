@@ -130,6 +130,25 @@ class StreamQueue {
   }
 }
 
+/** AudioWorkletモジュールのURL。拡張として動いていれば runtime.getURL、
+ * テストハーネスでは window.__solplayerWorkletUrl で注入できる。
+ * どちらも無ければ null（= ScriptProcessor方式へフォールバック） */
+function workletModuleUrl(): string | null {
+  try {
+    const api = globalThis as unknown as {
+      browser?: { runtime?: { getURL?: (p: string) => string } };
+      chrome?: { runtime?: { getURL?: (p: string) => string } };
+    };
+    const url = (api.browser ?? api.chrome)?.runtime?.getURL?.('worklet.js');
+    if (url) return url;
+  } catch {
+    // 拡張コンテキスト外
+  }
+  const injected = (window as unknown as { __solplayerWorkletUrl?: string })
+    .__solplayerWorkletUrl;
+  return injected ?? null;
+}
+
 class TuneEngine {
   private ctx: AudioContext | null = null;
   private source: MediaElementAudioSourceNode | null = null;
@@ -137,6 +156,13 @@ class TuneEngine {
   private outputNode: ScriptProcessorNode | null = null;
   private muteGain: GainNode | null = null;
   private soundtouch: InstanceType<typeof SoundTouch> | null = null;
+  private workletNode: AudioWorkletNode | null = null;
+  private workletReady: Promise<boolean> | null = null;
+  private workletReadyCtx: AudioContext | null = null;
+  private backend: 'worklet' | 'scriptprocessor' | null = null;
+  /** setFrequency呼び出しの世代。engage中のawait後に状態が変わって
+   * いないかの確認に使う（古い適用が新しい適用を上書きしない） */
+  private opSeq = 0;
   private video: HTMLMediaElement | null = null;
   private converting = false;
 
@@ -221,7 +247,8 @@ class TuneEngine {
   /** テスト用: 変換方式を強制切替（切替前に現在の変換は解除する） */
   setRateMode(on: boolean): void {
     if (this.rateMode === on) return;
-    if (this.video) this.setFrequency(this.video, BASE_HZ);
+    // BASE_HZへの復帰はawaitを通らない（bypassは同期）ため即時に完了する
+    if (this.video) void this.setFrequency(this.video, BASE_HZ);
     this.rateMode = on;
   }
 
@@ -234,6 +261,10 @@ class TuneEngine {
       this.teardownProcessing();
       this.source.disconnect();
       this.source = null;
+      // 新しい要素はバイパス状態から組み直す。これを怠るとconverting=true
+      // のままengageが「ピッチ更新のみ」の分岐に入り、新要素に変換が
+      // 当たらない（旧要素の計測残骸で偽PASSしていた実バグ）
+      this.converting = false;
     }
     try {
       if (!this.ctx) {
@@ -251,6 +282,12 @@ class TuneEngine {
   }
 
   private teardownProcessing(): void {
+    if (this.workletNode) {
+      this.workletNode.port.onmessage = null;
+      this.workletNode.disconnect();
+      this.workletNode = null;
+    }
+    this.backend = null;
     if (this.captureNode) {
       this.captureNode.onaudioprocess = null;
       this.captureNode.disconnect();
@@ -263,8 +300,86 @@ class TuneEngine {
     this.soundtouch = null;
   }
 
-  /** 変換ON: source → capture → SoundTouch → destination */
-  private engage(targetHz: number): void {
+  /** このコンテキストでWorkletモジュールを一度だけロードする */
+  private ensureWorkletModule(ctx: AudioContext): Promise<boolean> {
+    if (this.workletReadyCtx === ctx && this.workletReady) {
+      return this.workletReady;
+    }
+    const url = workletModuleUrl();
+    if (!url) return Promise.resolve(false);
+    this.workletReadyCtx = ctx;
+    this.workletReady = ctx.audioWorklet.addModule(url).then(
+      () => true,
+      () => false
+    );
+    return this.workletReady;
+  }
+
+  /** 変換ON。まずAudioWorklet（低遅延）を試し、使えない環境では
+   * 従来のScriptProcessor方式へフォールバックする */
+  private async engage(targetHz: number): Promise<void> {
+    if (!this.ctx || !this.source) return;
+    if (this.converting) {
+      // 変換中のピッチ変更のみ
+      if (this.workletNode) {
+        this.workletNode.port.postMessage({
+          type: 'pitch',
+          semitones: toSemitones(BASE_HZ, targetHz),
+        });
+      } else if (this.soundtouch) {
+        this.soundtouch.pitchSemitones = toSemitones(BASE_HZ, targetHz);
+      }
+      return;
+    }
+    const ctx = this.ctx;
+    const source = this.source;
+    const seq = this.opSeq;
+    if (await this.ensureWorkletModule(ctx)) {
+      // await中にバイパス・対象切替・再適用が起きていたら何もしない
+      if (
+        seq !== this.opSeq ||
+        this.ctx !== ctx ||
+        this.source !== source ||
+        this.converting
+      ) {
+        return;
+      }
+      try {
+        const node = new AudioWorkletNode(ctx, 'solplayer-tune', {
+          numberOfInputs: 1,
+          numberOfOutputs: 1,
+          outputChannelCount: [2],
+          channelCount: 2,
+          channelCountMode: 'explicit',
+        });
+        node.port.postMessage({
+          type: 'pitch',
+          semitones: toSemitones(BASE_HZ, targetHz),
+        });
+        source.disconnect();
+        source.connect(node);
+        node.connect(ctx.destination);
+        this.workletNode = node;
+        this.backend = 'worklet';
+        this.converting = true;
+        return;
+      } catch {
+        // AudioWorkletNodeが作れない環境 → ScriptProcessorへ
+      }
+    }
+    if (
+      seq !== this.opSeq ||
+      this.ctx !== ctx ||
+      this.source !== source ||
+      this.converting
+    ) {
+      return;
+    }
+    this.engageScriptProcessor(targetHz);
+  }
+
+  /** 変換ON（従来方式）: source → capture → SoundTouch → destination */
+  private engageScriptProcessor(targetHz: number): void {
     if (!this.ctx || !this.source) return;
     if (!this.converting) {
       this.source.disconnect();
@@ -304,6 +419,7 @@ class TuneEngine {
       this.outputNode = outputNode;
       this.muteGain = muteGain;
       this.soundtouch = soundtouch;
+      this.backend = 'scriptprocessor';
       this.converting = true;
     } else if (this.soundtouch) {
       this.soundtouch.pitchSemitones = toSemitones(BASE_HZ, targetHz);
@@ -325,7 +441,15 @@ class TuneEngine {
     return this.converting && this.video !== null && this.video !== video;
   }
 
-  setFrequency(video: HTMLMediaElement, hz: number): boolean {
+  /** 現在使用中の変換バックエンド（UI表示・テスト用） */
+  getBackend(): '' | 'rate' | 'worklet' | 'scriptprocessor' {
+    if (!this.converting) return '';
+    if (this.rateMode) return 'rate';
+    return this.backend ?? '';
+  }
+
+  async setFrequency(video: HTMLMediaElement, hz: number): Promise<boolean> {
+    this.opSeq++;
     if (this.rateMode) {
       return this.setFrequencyByRate(video, hz);
     }
@@ -333,7 +457,7 @@ class TuneEngine {
     if (hz === BASE_HZ) {
       this.bypass();
     } else {
-      this.engage(hz);
+      await this.engage(hz);
     }
     return true;
   }
@@ -576,7 +700,7 @@ async function applyHz(hz: number): Promise<boolean> {
   if (!media) return false;
   // 適用前にこのメディアで安全な方式（ピッチのみ/速度）を判定する
   await ensureModeFor(media);
-  const ok = engine.setFrequency(media, hz);
+  const ok = await engine.setFrequency(media, hz);
   if (ok) {
     currentHz = hz;
     saveHz(hz);
@@ -757,7 +881,9 @@ function buildUi(): TuneUi {
       ? IS_IOS
         ? '440Hzで無変換に戻ります。音声の保存はしません。iOSでは再生速度方式で変換するため、再生がわずかに変わります（432Hzで約1.8%ゆっくり。映像も同期するのでズレは生じません）。'
         : '440Hzで無変換に戻ります。音声の保存はしません。このサイトでは再生速度方式で変換します（432Hzで約1.8%ゆっくり。DRM保護・CORS制限のあるメディアで音が消えるのを防ぐための方式です）。'
-      : '440Hzで無変換に戻ります。音声の保存はしません。変換中は処理の都合上、映像より音が約0.2〜0.3秒遅れます（音楽用途では実用上問題ありません）。';
+      : engine.getBackend() === 'scriptprocessor'
+        ? '440Hzで無変換に戻ります。音声の保存はしません。変換中は処理の都合上、映像より音が約0.2〜0.3秒遅れます（音楽用途では実用上問題ありません）。'
+        : '440Hzで無変換に戻ります。音声の保存はしません。変換中は処理の都合上、映像より音がわずか（約0.15秒）に遅れます（音楽用途では実用上問題ありません）。';
     btn.textContent = `♪ ${formatHz(currentHz)}Hz`;
     const active = currentHz !== BASE_HZ;
     // 「選択している」と「実際に変換が効いている」を区別して表示する。
@@ -976,7 +1102,7 @@ async function tryEngageSaved(): Promise<boolean> {
   const media = findMedia();
   if (!media) return false;
   await ensureModeFor(media);
-  if (engine.setFrequency(media, currentHz)) {
+  if (await engine.setFrequency(media, currentHz)) {
     ui?.render();
     return true;
   }
@@ -1039,9 +1165,11 @@ document.addEventListener(
       // （ホバープレビュー等で複数video要素があるページでの取り違え対策。
       //  監視の500msスロットルを待たずにこの場で直す）
       if (engine.needsReattach(media)) {
-        void ensureModeFor(media).then(() => {
-          if (engine.setFrequency(media, currentHz)) ui?.render();
-        });
+        void ensureModeFor(media)
+          .then(() => engine.setFrequency(media, currentHz))
+          .then((ok) => {
+            if (ok) ui?.render();
+          });
         return;
       }
       // 変換中でも、サイト側にpreservesPitch等を戻されている可能性が
@@ -1080,11 +1208,11 @@ new MutationObserver(() => {
     if (!video || currentHz === BASE_HZ) return;
     // SPA遷移でvideo要素ごと差し替わった場合、変換を新しいvideoへ引き継ぐ
     if (engine.needsReattach(video)) {
-      void ensureModeFor(video).then(() => {
-        if (engine.setFrequency(video, currentHz)) {
-          ui?.render();
-        }
-      });
+      void ensureModeFor(video)
+        .then(() => engine.setFrequency(video, currentHz))
+        .then((ok) => {
+          if (ok) ui?.render();
+        });
       return;
     }
     // 「選択はあるのに未変換」が残っていたら安全に適用できる条件下で修復する
@@ -1106,7 +1234,7 @@ new MutationObserver(() => {
     const media = findMedia();
     if (!media) return false;
     await ensureModeFor(media);
-    const ok = engine.setFrequency(media, hz);
+    const ok = await engine.setFrequency(media, hz);
     if (ok) {
       currentHz = hz;
       saveHz(hz);
@@ -1118,6 +1246,7 @@ new MutationObserver(() => {
     modeOverride = true;
     engine.setRateMode(on);
   },
+  getBackend: () => engine.getBackend(),
   isRateMode: () => engine.isRateMode(),
   isConverting: () => engine.isConverting(),
 };
