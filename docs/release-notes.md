@@ -7,6 +7,47 @@
 
 ---
 
+## v0.4.2（2026-12）
+
+実機（デスクトップChrome×YouTube）で発見されたバグの修正。ページ内に複数の
+video要素があるとき（ホバープレビュー・ミニプレイヤー等）、停止中の要素に
+変換を当てたまま実際に鳴っている要素が素通しになり「表示は点灯なのに音は
+440Hzのまま」になることがあった。対象選択を「実際に再生中の要素を最優先」に
+変更し、変換中に別の要素が再生を始めた場合もplayイベントで即つけ替える。
+
+### AMO（Version Notes・日英）
+
+日本語:
+
+```
+・ページ内に複数の動画がある場合（プレビュー等）に、変換が再生中でない動画へ適用されてしまい、音が440Hzのままになることがある問題を修正しました
+```
+
+English:
+
+```
+- Fixed an issue where, on pages with multiple video elements (such as hover previews), the conversion could attach to a non-playing element, leaving the actual audio unconverted
+```
+
+### App Store（このバージョンの新機能・日英）
+
+日本語（Japanese）:
+
+```
+・複数の動画があるページで変換が効かないことがある問題を修正しました
+```
+
+English (U.S.):
+
+```
+- Fixed an issue where conversion could fail to apply on pages with multiple videos
+```
+
+### CWS
+
+説明文・プライバシー欄の変更なし（パッケージのアップロードと審査送信のみ）。
+権限の変更もないため、既存ユーザーの拡張が無効化されることはない。
+
 ## v0.4.1（2026-12・CWS再提出のみ）
 
 v0.4.0がCWSで「キーワードスパム（Yellow Argon）」により不承認となったための
