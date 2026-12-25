@@ -519,15 +519,19 @@ function saveMyPresets(presets: number[]): void {
 }
 
 function findMedia(): HTMLMediaElement | null {
-  // YouTube本体のプレイヤーを最優先。その他のサイトでは
-  // 「再生中」→「ソースを持つ」→「最初のメディア要素」の順で選ぶ
-  const yt = document.querySelector<HTMLMediaElement>('video.html5-main-video');
-  if (yt) return yt;
+  // 「実際に再生中の要素」を最優先で掴む。YouTubeはホバープレビューや
+  // ミニプレイヤー等でvideo要素が複数並ぶことがあり、DOM順で最初の
+  // html5-main-videoを掴むと「停止中の別要素に変換を当てたまま、
+  // 鳴っている要素は素通し（表示は点灯なのに音は440Hz）」になる
   const all = Array.from(
     document.querySelectorAll<HTMLMediaElement>('video, audio')
   );
+  const isYt = (m: HTMLMediaElement) => m.classList.contains('html5-main-video');
+  const playing = all.filter((m) => !m.paused && !m.ended);
   return (
-    all.find((m) => !m.paused && !m.ended) ??
+    playing.find(isYt) ??
+    playing[0] ??
+    all.find(isYt) ??
     all.find((m) => (m.currentSrc || m.src) !== '') ??
     all[0] ??
     null
@@ -1029,7 +1033,17 @@ document.addEventListener(
   (e) => {
     if (!(e.target instanceof HTMLMediaElement)) return;
     if (currentHz === BASE_HZ) return;
+    const media = e.target;
     if (engine.isConverting()) {
+      // 変換を当てている要素とは別の要素が再生を始めたら、即つけ替える
+      // （ホバープレビュー等で複数video要素があるページでの取り違え対策。
+      //  監視の500msスロットルを待たずにこの場で直す）
+      if (engine.needsReattach(media)) {
+        void ensureModeFor(media).then(() => {
+          if (engine.setFrequency(media, currentHz)) ui?.render();
+        });
+        return;
+      }
       // 変換中でも、サイト側にpreservesPitch等を戻されている可能性が
       // あるため貼り直す（レートモードのみ・冪等）
       engine.reassertRate();
