@@ -31,9 +31,54 @@
 
 import { SoundTouch, SimpleFilter, getWebAudioNode } from 'soundtouchjs';
 
+/* ---------- UI文言のi18n（ブラウザ言語がja系なら日本語、それ以外は英語） ----------
+ * manifestのname/descriptionは_locales（chrome.i18n標準機構）で、
+ * パネルUIはこの内蔵テーブルで切り替える（テストハーネスでも決定的に動く） */
+type Lang = 'ja' | 'en';
+const LANG: Lang = /^ja(-|$)/i.test(navigator.language) ? 'ja' : 'en';
+const MSG = {
+  standard440: { ja: '440Hz 標準', en: '440Hz Standard' },
+  close: { ja: '閉じる', en: 'Close' },
+  closeAria: { ja: 'チューニングパネルを閉じる', en: 'Close the tuning panel' },
+  myPresets: { ja: 'マイプリセット', en: 'My presets' },
+  customTitle: {
+    ja: '詳細カスタム（小数第10位まで）',
+    en: 'Custom frequency (up to 10 decimals)',
+  },
+  placeholder: { ja: '例: 432.0981', en: 'e.g. 432.0981' },
+  inputAria: { ja: 'カスタム周波数(Hz)', en: 'Custom frequency (Hz)' },
+  apply: { ja: '適用', en: 'Apply' },
+  save: { ja: '保存', en: 'Save' },
+  deleteTitle: { ja: 'このプリセットを削除', en: 'Delete this preset' },
+  noMedia: { ja: '再生中のメディアがありません', en: 'No media is playing' },
+  titleOff: {
+    ja: 'クリックでチューニング設定（SolPlayer Tune）',
+    en: 'Click to open tuning settings (SolPlayer Tune)',
+  },
+  noteIos: {
+    ja: '440Hzで無変換に戻ります。音声の保存はしません。iOSでは再生速度方式で変換するため、再生がわずかに変わります（432Hzで約1.8%ゆっくり。映像も同期するのでズレは生じません）。',
+    en: 'Set 440Hz to fully restore the original audio. Nothing is saved. On iOS, conversion uses the playback-rate method, so playback changes slightly (about 1.8% slower at 432Hz; the video stays in sync, so there is no lip-sync drift).',
+  },
+  noteRate: {
+    ja: '440Hzで無変換に戻ります。音声の保存はしません。このサイトでは再生速度方式で変換します（432Hzで約1.8%ゆっくり。DRM保護・CORS制限のあるメディアで音が消えるのを防ぐための方式です）。',
+    en: 'Set 440Hz to fully restore the original audio. Nothing is saved. On this site, conversion uses the playback-rate method (about 1.8% slower at 432Hz) to keep DRM/CORS-restricted media from going silent.',
+  },
+  noteSp: {
+    ja: '440Hzで無変換に戻ります。音声の保存はしません。変換中は処理の都合上、映像より音が約0.2〜0.3秒遅れます（音楽用途では実用上問題ありません）。',
+    en: 'Set 440Hz to fully restore the original audio. Nothing is saved. While converting, the audio lags the video by about 0.2-0.3s due to real-time processing (not a problem for music listening).',
+  },
+  noteWorklet: {
+    ja: '440Hzで無変換に戻ります。音声の保存はしません。変換中は処理の都合上、映像より音がわずか（約0.15秒）に遅れます（音楽用途では実用上問題ありません）。',
+    en: 'Set 440Hz to fully restore the original audio. Nothing is saved. While converting, the audio lags the video slightly (about 0.15s) due to real-time processing (not a problem for music listening).',
+  },
+} as const;
+function t(key: keyof typeof MSG): string {
+  return MSG[key][LANG];
+}
+
 /** 公式プリセット。候補を増やすときはここに1行足すだけでUIに反映される */
 const OFFICIAL_PRESETS: ReadonlyArray<{ hz: number; label: string }> = [
-  { hz: 440, label: '440Hz 標準' },
+  { hz: 440, label: '' }, // 440はビルド時にt('standard440')を使う
   { hz: 432, label: '432Hz' },
   { hz: 437, label: '437Hz' },
   { hz: 444, label: '444Hz' },
@@ -774,8 +819,8 @@ function buildUi(): TuneUi {
   closeBtn.id = 'solplayer-tune-close';
   closeBtn.type = 'button';
   closeBtn.textContent = '×';
-  closeBtn.title = '閉じる';
-  closeBtn.setAttribute('aria-label', 'チューニングパネルを閉じる');
+  closeBtn.title = t('close');
+  closeBtn.setAttribute('aria-label', t('closeAria'));
   Object.assign(closeBtn.style, {
     width: '28px',
     height: '28px',
@@ -796,7 +841,7 @@ function buildUi(): TuneUi {
   } as Partial<CSSStyleDeclaration>);
 
   const myTitle = document.createElement('div');
-  myTitle.textContent = 'マイプリセット';
+  myTitle.textContent = t('myPresets');
   Object.assign(myTitle.style, {
     font: '600 11px/1 system-ui, sans-serif',
     opacity: '0.65',
@@ -812,7 +857,7 @@ function buildUi(): TuneUi {
   } as Partial<CSSStyleDeclaration>);
 
   const customTitle = document.createElement('div');
-  customTitle.textContent = '詳細カスタム（小数第10位まで）';
+  customTitle.textContent = t('customTitle');
   Object.assign(customTitle.style, {
     font: '600 11px/1 system-ui, sans-serif',
     opacity: '0.65',
@@ -829,8 +874,8 @@ function buildUi(): TuneUi {
   input.id = 'solplayer-tune-custom';
   input.type = 'text';
   input.inputMode = 'decimal';
-  input.placeholder = '例: 432.0981';
-  input.setAttribute('aria-label', 'カスタム周波数(Hz)');
+  input.placeholder = t('placeholder');
+  input.setAttribute('aria-label', t('inputAria'));
   Object.assign(input.style, {
     flex: '1',
     minWidth: '0',
@@ -845,13 +890,13 @@ function buildUi(): TuneUi {
   const applyBtn = document.createElement('button');
   applyBtn.id = 'solplayer-tune-apply';
   applyBtn.type = 'button';
-  applyBtn.textContent = '適用';
+  applyBtn.textContent = t('apply');
   styleChip(applyBtn, true);
 
   const saveBtn = document.createElement('button');
   saveBtn.id = 'solplayer-tune-save';
   saveBtn.type = 'button';
-  saveBtn.textContent = '保存';
+  saveBtn.textContent = t('save');
   styleChip(saveBtn, false);
 
   const note = document.createElement('div');
@@ -879,11 +924,11 @@ function buildUi(): TuneUi {
     // 変換方式はサイトごとに自動判定されるため、注意書きも実態に同期させる
     note.textContent = engine.isRateMode()
       ? IS_IOS
-        ? '440Hzで無変換に戻ります。音声の保存はしません。iOSでは再生速度方式で変換するため、再生がわずかに変わります（432Hzで約1.8%ゆっくり。映像も同期するのでズレは生じません）。'
-        : '440Hzで無変換に戻ります。音声の保存はしません。このサイトでは再生速度方式で変換します（432Hzで約1.8%ゆっくり。DRM保護・CORS制限のあるメディアで音が消えるのを防ぐための方式です）。'
+        ? t('noteIos')
+        : t('noteRate')
       : engine.getBackend() === 'scriptprocessor'
-        ? '440Hzで無変換に戻ります。音声の保存はしません。変換中は処理の都合上、映像より音が約0.2〜0.3秒遅れます（音楽用途では実用上問題ありません）。'
-        : '440Hzで無変換に戻ります。音声の保存はしません。変換中は処理の都合上、映像より音がわずか（約0.15秒）に遅れます（音楽用途では実用上問題ありません）。';
+        ? t('noteSp')
+        : t('noteWorklet');
     btn.textContent = `♪ ${formatHz(currentHz)}Hz`;
     const active = currentHz !== BASE_HZ;
     // 「選択している」と「実際に変換が効いている」を区別して表示する。
@@ -904,21 +949,25 @@ function buildUi(): TuneUi {
         : '0 8px 24px rgba(31,36,48,0.25)';
     btn.title =
       active && engaged
-        ? `${formatHz(currentHz)}Hzで変換中。クリックで設定`
+        ? LANG === 'ja'
+          ? `${formatHz(currentHz)}Hzで変換中。クリックで設定`
+          : `Converting at ${formatHz(currentHz)}Hz. Click for settings`
         : active
-          ? `${formatHz(currentHz)}Hzを選択中（ページを一度クリック/再生開始すると変換が始まります）`
-          : 'クリックでチューニング設定（SolPlayer Tune）';
+          ? LANG === 'ja'
+            ? `${formatHz(currentHz)}Hzを選択中（ページを一度クリック/再生開始すると変換が始まります）`
+            : `${formatHz(currentHz)}Hz selected (conversion starts after you click the page or playback begins)`
+          : t('titleOff');
 
     officialRow.replaceChildren(
       ...OFFICIAL_PRESETS.map(({ hz, label }) => {
         const chip = document.createElement('button');
         chip.type = 'button';
-        chip.textContent = label;
+        chip.textContent = hz === BASE_HZ ? t('standard440') : label;
         chip.dataset.hz = formatHz(hz);
         styleChip(chip, hz === currentHz);
         chip.addEventListener('click', () => {
           void applyHz(hz).then((ok) => {
-            if (!ok) showError('再生中のメディアがありません');
+            if (!ok) showError(t('noMedia'));
             render();
           });
         });
@@ -945,15 +994,20 @@ function buildUi(): TuneUi {
         apply.style.borderRadius = '9999px 0 0 9999px';
         apply.addEventListener('click', () => {
           void applyHz(hz).then((ok) => {
-            if (!ok) showError('再生中のメディアがありません');
+            if (!ok) showError(t('noMedia'));
             render();
           });
         });
         const del = document.createElement('button');
         del.type = 'button';
         del.textContent = '×';
-        del.title = 'このプリセットを削除';
-        del.setAttribute('aria-label', `${formatHz(hz)}Hzのプリセットを削除`);
+        del.title = t('deleteTitle');
+        del.setAttribute(
+          'aria-label',
+          LANG === 'ja'
+            ? `${formatHz(hz)}Hzのプリセットを削除`
+            : `Delete the ${formatHz(hz)}Hz preset`
+        );
         styleChip(del, false);
         del.style.borderRadius = '0 9999px 9999px 0';
         del.style.padding = '7px 9px';
@@ -970,7 +1024,11 @@ function buildUi(): TuneUi {
   const parseInput = (): number | null => {
     const hz = Number.parseFloat(input.value.trim());
     if (!isValidHz(hz)) {
-      showError(`${MIN_HZ}〜${MAX_HZ}の数値を入力`);
+      showError(
+        LANG === 'ja'
+          ? `${MIN_HZ}〜${MAX_HZ}の数値を入力`
+          : `Enter a number ${MIN_HZ}-${MAX_HZ}`
+      );
       return null;
     }
     return Number(hz.toFixed(10));
@@ -980,7 +1038,7 @@ function buildUi(): TuneUi {
     const hz = parseInput();
     if (hz === null) return;
     void applyHz(hz).then((ok) => {
-      if (!ok) showError('再生中のメディアがありません');
+      if (!ok) showError(t('noMedia'));
       render();
     });
   });
@@ -995,7 +1053,7 @@ function buildUi(): TuneUi {
       saveMyPresets(presets);
     }
     void applyHz(hz).then((ok) => {
-      if (!ok) showError('再生中のメディアがありません');
+      if (!ok) showError(t('noMedia'));
       render();
     });
   });

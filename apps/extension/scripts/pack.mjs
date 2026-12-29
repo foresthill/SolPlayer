@@ -19,7 +19,7 @@ mkdirSync(artifacts, { recursive: true });
 
 // Chrome/Edge用: distをそのままzip
 execSync(
-  `python3 -m zipfile -c ${resolve(artifacts, 'solplayer-tune-chrome.zip')} content.js worklet.js manifest.json icons`,
+  `python3 -m zipfile -c ${resolve(artifacts, 'solplayer-tune-chrome.zip')} content.js worklet.js manifest.json icons _locales`,
   { cwd: resolve(root, 'dist') }
 );
 
@@ -29,6 +29,7 @@ rmSync(firefoxDir, { recursive: true, force: true });
 mkdirSync(firefoxDir, { recursive: true });
 cpSync(resolve(root, 'dist/content.js'), resolve(firefoxDir, 'content.js'));
 cpSync(resolve(root, 'dist/worklet.js'), resolve(firefoxDir, 'worklet.js'));
+cpSync(resolve(root, 'dist/_locales'), resolve(firefoxDir, '_locales'), { recursive: true });
 cpSync(resolve(root, 'dist/icons'), resolve(firefoxDir, 'icons'), { recursive: true });
 const manifest = JSON.parse(readFileSync(resolve(root, 'dist/manifest.json'), 'utf8'));
 manifest.browser_specific_settings = {
@@ -47,7 +48,7 @@ manifest.browser_specific_settings = {
 };
 writeFileSync(resolve(firefoxDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
 execSync(
-  `python3 -m zipfile -c ${resolve(artifacts, 'solplayer-tune-firefox.zip')} content.js worklet.js manifest.json icons`,
+  `python3 -m zipfile -c ${resolve(artifacts, 'solplayer-tune-firefox.zip')} content.js worklet.js manifest.json icons _locales`,
   { cwd: firefoxDir }
 );
 
