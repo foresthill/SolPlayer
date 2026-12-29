@@ -34,6 +34,11 @@ else
   echo "注意: originにアクセスできません（オフライン？）。整合性チェックをスキップします"
 fi
 
+echo "== 依存関係の同期 =="
+# git pull後はesbuild等のバイナリ構成が変わっていることがあるため毎回確認する
+# （最新なら数秒で終わる。2026-12にMacで esbuild: No such file or directory が発生）
+(cd "${ROOT}" && pnpm install --frozen-lockfile)
+
 echo "== pnpm build =="
 (cd "${EXT}" && pnpm build)
 

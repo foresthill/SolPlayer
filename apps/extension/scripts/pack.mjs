@@ -34,9 +34,15 @@ const manifest = JSON.parse(readFileSync(resolve(root, 'dist/manifest.json'), 'u
 manifest.browser_specific_settings = {
   gecko: {
     id: 'solplayer-tune@foresthill.github.io',
-    strict_min_version: '121.0',
+    // data_collection_permissionsの対応下限（デスクトップはFirefox 140 = ESR。
+    // これ未満だとAMO検証で警告が出る。121→140は2026-12に引き上げ）
+    strict_min_version: '140.0',
     // AMOの必須申告: 本拡張はいかなるデータも収集・送信しない
     data_collection_permissions: { required: ['none'] },
+  },
+  // Androidは自動更新が前提のため、同キー対応の142を下限にして警告を消す
+  gecko_android: {
+    strict_min_version: '142.0',
   },
 };
 writeFileSync(resolve(firefoxDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
