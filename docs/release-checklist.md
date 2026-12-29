@@ -74,6 +74,33 @@ sync-ios.sh が「ビルド→Resourcesへコピー→バージョン一致の�
 3. 実行先を「Any iOS Device (arm64)」に → Product → **Archive**
 4. Organizer → **Distribute App → App Store Connect → Upload**（署名は自動のまま）
 
+### distにファイルが増えたときのXcode対応（2026-12・v0.6.0の_locales追加で確立）
+
+Xcodeプロジェクトは `Resources/` ではなく **`apps/extension/dist/` を直接参照**している
+（content.js / manifest.json / icons / worklet.js）。distに新しいファイルや
+フォルダが増えたリリースでは、Extensionターゲットへの追加作業が必要になる。
+
+- **単一ファイル**（worklet.js等）: Resourcesグループ右クリック → Add Files… →
+  Action: **Reference files in place** / Targets: **ExtensionのみON** で追加
+  （appex直下への平坦コピーで正しい）
+- **フォルダ（_locales等）はAdd Filesで追加してはいけない**。
+  新Xcode（16/26系）の「Create folders」は synchronized folder という新方式で、
+  旧「Create folder references」と見た目は同じ（青フォルダ）なのに
+  **リソースの階層を保たず平坦化**する。_localesだと en/ja 両方の
+  messages.json がappex直下で衝突し「Multiple commands produce」で
+  ビルドが落ちる
+- フォルダは**Run Scriptフェーズ**でコピーする（現役の確立手順）:
+  Extensionターゲット → Build Phases → ＋ → New Run Script Phase →
+  ```
+  cp -R "${SRCROOT}/../../extension/dist/_locales" "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/"
+  ```
+  将来ロケール（de/fr等）を増やしてもXcode側の作業は不要になる
+- Run Scriptを使う場合、**Build Options → User Script Sandboxing を No に**
+  しないと cp が「Operation not permitted」で落ちる（Xcode 15+はデフォルトYes）
+- **Uploadエラー90858**（missing messages.json for the en locale）が出たら、
+  manifestが default_locale を宣言しているのに _locales がappexに入っていない
+  サイン。上記のRun Script構成を確認する
+
 ### App Store Connect側
 
 1. https://appstoreconnect.apple.com/apps/6800237084 → iOS Appの「＋」→ 新バージョン作成

@@ -71,6 +71,15 @@
 - **ユーザーのMacに渡すgitコマンド列は `&&` で繋ぐ**。改行区切りだと途中の
   失敗（pull拒否等）を無視して後続のcommit/pushが走り、傷が広がる。
   また、渡す前に相手の作業ツリーに未コミット変更がある可能性を考慮する
+- **iOSのXcodeプロジェクトはapps/extension/dist/を直接参照している**。
+  distに新ファイルが増えたらExtensionターゲットへの追加が必要。単一ファイルは
+  Add Files（Reference files in place・ExtensionのみON）、**フォルダはRun Script
+  フェーズでコピー**する（新Xcodeのフォルダ追加=synchronized folderは階層を
+  平坦化して衝突する）。Run ScriptにはUser Script Sandboxing=Noが必要。
+  詳細手順は docs/release-checklist.md（2026-12のv0.6.0 _locales追加で確立）
+- **manifestのdescription（_locales各ロケール含む）は132文字以内**。
+  CWSだけがこの上限を持ち、超えるとアップロード自体が拒否される
+  （2026-12に英語版141文字で実例。AMO・App Storeは制限なし）
 - **CWSの説明文・manifestのdescriptionでブランド名（対応サービス名）を
   羅列しない**。「A・B・C・D…」形式はキーワードスパム（Yellow Argon）で
   不承認になる（2026-12にv0.4.0で実例）。ブランド名への言及は散文で最小限
