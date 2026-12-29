@@ -7,6 +7,67 @@
 
 ---
 
+## v0.6.0（2026-12）
+
+多言語化（en/ja）。UIとmanifestを英語対応し、default_locale=enで
+英語圏の検索・ユーザーにリーチする。パネル文言はブラウザ言語で自動切替。
+
+### AMO（Version Notes・日英）
+
+日本語:
+
+```
+・パネルと説明文が英語に対応しました（ブラウザの言語設定に合わせて日本語/英語を自動切替）
+```
+
+English:
+
+```
+- The panel and descriptions are now available in English (automatically follows your browser language)
+```
+
+### App Store（このバージョンの新機能・日英）
+
+日本語（Japanese）:
+
+```
+・パネル表示が英語に対応しました（端末の言語設定に応じて自動切替）
+・安定性の改善
+```
+
+English (U.S.):
+
+```
+- The panel is now available in English (follows your device language)
+- Stability improvements
+```
+
+### CWS / AMO 英語掲載文（ダッシュボードで英語ロケールを追加して貼る）
+
+**概要（AMO Summary / 短文）:**
+
+```
+Convert audio on YouTube and other supported music sites to 432/444(C=528)/437 Hz and more in real time, entirely in your browser. No downloading, no recording, no data collection.
+```
+
+**説明文（CWS英語説明 / AMO英語Description・ブランド羅列なし）:**
+
+```
+Listen to the music you're already playing at 432 Hz, converted in real time, right in your browser. Free, no account, zero data collection, and nothing is ever saved or downloaded.
+
+A "440Hz" button appears on the playback page. One tap switches the tuning: presets for 440 (standard) / 432 / 437 / 444 Hz. With 444 Hz tuning, the note C5 lands exactly on 528 Hz. You can also enter a custom frequency (200-999 Hz, up to 10 decimal places) and save your own presets.
+
+It works on YouTube and other major music sites, and automatically picks the safest conversion method for each site: a tempo-preserving pitch shift where possible, or the playback-rate method (about 1.8% slower at 432 Hz) for DRM-protected media. The panel always tells you which method is active. Full list of supported sites:
+https://sol-player-web.vercel.app/tune
+
+- Set 440 Hz to fully bypass processing (original audio untouched)
+- Free, no ads, open source: https://github.com/foresthill/SolPlayer
+```
+
+### CWS（日本語掲載の変更）
+
+変更なし（英語ロケールの追加のみ）。
+
 ## v0.5.0（2026-12）
 
 変換エンジンをAudioWorkletへ刷新（遅延を約半分に短縮）＋取り違え残存バグ修正。
