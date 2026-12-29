@@ -641,8 +641,49 @@
   };
 
   // src/content.ts
+  var LANG = /^ja(-|$)/i.test(navigator.language) ? "ja" : "en";
+  var MSG = {
+    standard440: { ja: "440Hz \u6A19\u6E96", en: "440Hz Standard" },
+    close: { ja: "\u9589\u3058\u308B", en: "Close" },
+    closeAria: { ja: "\u30C1\u30E5\u30FC\u30CB\u30F3\u30B0\u30D1\u30CD\u30EB\u3092\u9589\u3058\u308B", en: "Close the tuning panel" },
+    myPresets: { ja: "\u30DE\u30A4\u30D7\u30EA\u30BB\u30C3\u30C8", en: "My presets" },
+    customTitle: {
+      ja: "\u8A73\u7D30\u30AB\u30B9\u30BF\u30E0\uFF08\u5C0F\u6570\u7B2C10\u4F4D\u307E\u3067\uFF09",
+      en: "Custom frequency (up to 10 decimals)"
+    },
+    placeholder: { ja: "\u4F8B: 432.0981", en: "e.g. 432.0981" },
+    inputAria: { ja: "\u30AB\u30B9\u30BF\u30E0\u5468\u6CE2\u6570(Hz)", en: "Custom frequency (Hz)" },
+    apply: { ja: "\u9069\u7528", en: "Apply" },
+    save: { ja: "\u4FDD\u5B58", en: "Save" },
+    deleteTitle: { ja: "\u3053\u306E\u30D7\u30EA\u30BB\u30C3\u30C8\u3092\u524A\u9664", en: "Delete this preset" },
+    noMedia: { ja: "\u518D\u751F\u4E2D\u306E\u30E1\u30C7\u30A3\u30A2\u304C\u3042\u308A\u307E\u305B\u3093", en: "No media is playing" },
+    titleOff: {
+      ja: "\u30AF\u30EA\u30C3\u30AF\u3067\u30C1\u30E5\u30FC\u30CB\u30F3\u30B0\u8A2D\u5B9A\uFF08SolPlayer Tune\uFF09",
+      en: "Click to open tuning settings (SolPlayer Tune)"
+    },
+    noteIos: {
+      ja: "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002iOS\u3067\u306F\u518D\u751F\u901F\u5EA6\u65B9\u5F0F\u3067\u5909\u63DB\u3059\u308B\u305F\u3081\u3001\u518D\u751F\u304C\u308F\u305A\u304B\u306B\u5909\u308F\u308A\u307E\u3059\uFF08432Hz\u3067\u7D041.8%\u3086\u3063\u304F\u308A\u3002\u6620\u50CF\u3082\u540C\u671F\u3059\u308B\u306E\u3067\u30BA\u30EC\u306F\u751F\u3058\u307E\u305B\u3093\uFF09\u3002",
+      en: "Set 440Hz to fully restore the original audio. Nothing is saved. On iOS, conversion uses the playback-rate method, so playback changes slightly (about 1.8% slower at 432Hz; the video stays in sync, so there is no lip-sync drift)."
+    },
+    noteRate: {
+      ja: "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002\u3053\u306E\u30B5\u30A4\u30C8\u3067\u306F\u518D\u751F\u901F\u5EA6\u65B9\u5F0F\u3067\u5909\u63DB\u3057\u307E\u3059\uFF08432Hz\u3067\u7D041.8%\u3086\u3063\u304F\u308A\u3002DRM\u4FDD\u8B77\u30FBCORS\u5236\u9650\u306E\u3042\u308B\u30E1\u30C7\u30A3\u30A2\u3067\u97F3\u304C\u6D88\u3048\u308B\u306E\u3092\u9632\u3050\u305F\u3081\u306E\u65B9\u5F0F\u3067\u3059\uFF09\u3002",
+      en: "Set 440Hz to fully restore the original audio. Nothing is saved. On this site, conversion uses the playback-rate method (about 1.8% slower at 432Hz) to keep DRM/CORS-restricted media from going silent."
+    },
+    noteSp: {
+      ja: "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002\u5909\u63DB\u4E2D\u306F\u51E6\u7406\u306E\u90FD\u5408\u4E0A\u3001\u6620\u50CF\u3088\u308A\u97F3\u304C\u7D040.2\u301C0.3\u79D2\u9045\u308C\u307E\u3059\uFF08\u97F3\u697D\u7528\u9014\u3067\u306F\u5B9F\u7528\u4E0A\u554F\u984C\u3042\u308A\u307E\u305B\u3093\uFF09\u3002",
+      en: "Set 440Hz to fully restore the original audio. Nothing is saved. While converting, the audio lags the video by about 0.2-0.3s due to real-time processing (not a problem for music listening)."
+    },
+    noteWorklet: {
+      ja: "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002\u5909\u63DB\u4E2D\u306F\u51E6\u7406\u306E\u90FD\u5408\u4E0A\u3001\u6620\u50CF\u3088\u308A\u97F3\u304C\u308F\u305A\u304B\uFF08\u7D040.15\u79D2\uFF09\u306B\u9045\u308C\u307E\u3059\uFF08\u97F3\u697D\u7528\u9014\u3067\u306F\u5B9F\u7528\u4E0A\u554F\u984C\u3042\u308A\u307E\u305B\u3093\uFF09\u3002",
+      en: "Set 440Hz to fully restore the original audio. Nothing is saved. While converting, the audio lags the video slightly (about 0.15s) due to real-time processing (not a problem for music listening)."
+    }
+  };
+  function t(key) {
+    return MSG[key][LANG];
+  }
   var OFFICIAL_PRESETS = [
-    { hz: 440, label: "440Hz \u6A19\u6E96" },
+    { hz: 440, label: "" },
+    // 440はビルド時にt('standard440')を使う
     { hz: 432, label: "432Hz" },
     { hz: 437, label: "437Hz" },
     { hz: 444, label: "444Hz" }
@@ -918,7 +959,7 @@
         soundtouch.tempo = 1;
         soundtouch.pitchSemitones = toSemitones(BASE_HZ, targetHz);
         const filter = new SimpleFilter(
-          { extract: (t, n) => queue.extract(t, n) },
+          { extract: (t2, n) => queue.extract(t2, n) },
           soundtouch
         );
         const captureNode = this.ctx.createScriptProcessor(CAPTURE_BUFFER, 2, 1);
@@ -998,7 +1039,7 @@
     }
   }
   async function reloadWith(media, cross) {
-    const t = media.currentTime;
+    const t2 = media.currentTime;
     const wasPlaying = !media.paused && !media.ended;
     media.crossOrigin = cross;
     media.load();
@@ -1017,7 +1058,7 @@
     });
     if (ok) {
       try {
-        if (Number.isFinite(t) && t > 0) media.currentTime = t;
+        if (Number.isFinite(t2) && t2 > 0) media.currentTime = t2;
         if (wasPlaying) await media.play();
       } catch {
       }
@@ -1214,8 +1255,8 @@
     closeBtn.id = "solplayer-tune-close";
     closeBtn.type = "button";
     closeBtn.textContent = "\xD7";
-    closeBtn.title = "\u9589\u3058\u308B";
-    closeBtn.setAttribute("aria-label", "\u30C1\u30E5\u30FC\u30CB\u30F3\u30B0\u30D1\u30CD\u30EB\u3092\u9589\u3058\u308B");
+    closeBtn.title = t("close");
+    closeBtn.setAttribute("aria-label", t("closeAria"));
     Object.assign(closeBtn.style, {
       width: "28px",
       height: "28px",
@@ -1234,7 +1275,7 @@
       gap: "6px"
     });
     const myTitle = document.createElement("div");
-    myTitle.textContent = "\u30DE\u30A4\u30D7\u30EA\u30BB\u30C3\u30C8";
+    myTitle.textContent = t("myPresets");
     Object.assign(myTitle.style, {
       font: "600 11px/1 system-ui, sans-serif",
       opacity: "0.65",
@@ -1248,7 +1289,7 @@
       gap: "6px"
     });
     const customTitle = document.createElement("div");
-    customTitle.textContent = "\u8A73\u7D30\u30AB\u30B9\u30BF\u30E0\uFF08\u5C0F\u6570\u7B2C10\u4F4D\u307E\u3067\uFF09";
+    customTitle.textContent = t("customTitle");
     Object.assign(customTitle.style, {
       font: "600 11px/1 system-ui, sans-serif",
       opacity: "0.65",
@@ -1263,8 +1304,8 @@
     input.id = "solplayer-tune-custom";
     input.type = "text";
     input.inputMode = "decimal";
-    input.placeholder = "\u4F8B: 432.0981";
-    input.setAttribute("aria-label", "\u30AB\u30B9\u30BF\u30E0\u5468\u6CE2\u6570(Hz)");
+    input.placeholder = t("placeholder");
+    input.setAttribute("aria-label", t("inputAria"));
     Object.assign(input.style, {
       flex: "1",
       minWidth: "0",
@@ -1278,12 +1319,12 @@
     const applyBtn = document.createElement("button");
     applyBtn.id = "solplayer-tune-apply";
     applyBtn.type = "button";
-    applyBtn.textContent = "\u9069\u7528";
+    applyBtn.textContent = t("apply");
     styleChip(applyBtn, true);
     const saveBtn = document.createElement("button");
     saveBtn.id = "solplayer-tune-save";
     saveBtn.type = "button";
-    saveBtn.textContent = "\u4FDD\u5B58";
+    saveBtn.textContent = t("save");
     styleChip(saveBtn, false);
     const note = document.createElement("div");
     Object.assign(note.style, {
@@ -1303,7 +1344,7 @@
       input.placeholder = message;
     };
     const render = () => {
-      note.textContent = engine.isRateMode() ? IS_IOS ? "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002iOS\u3067\u306F\u518D\u751F\u901F\u5EA6\u65B9\u5F0F\u3067\u5909\u63DB\u3059\u308B\u305F\u3081\u3001\u518D\u751F\u304C\u308F\u305A\u304B\u306B\u5909\u308F\u308A\u307E\u3059\uFF08432Hz\u3067\u7D041.8%\u3086\u3063\u304F\u308A\u3002\u6620\u50CF\u3082\u540C\u671F\u3059\u308B\u306E\u3067\u30BA\u30EC\u306F\u751F\u3058\u307E\u305B\u3093\uFF09\u3002" : "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002\u3053\u306E\u30B5\u30A4\u30C8\u3067\u306F\u518D\u751F\u901F\u5EA6\u65B9\u5F0F\u3067\u5909\u63DB\u3057\u307E\u3059\uFF08432Hz\u3067\u7D041.8%\u3086\u3063\u304F\u308A\u3002DRM\u4FDD\u8B77\u30FBCORS\u5236\u9650\u306E\u3042\u308B\u30E1\u30C7\u30A3\u30A2\u3067\u97F3\u304C\u6D88\u3048\u308B\u306E\u3092\u9632\u3050\u305F\u3081\u306E\u65B9\u5F0F\u3067\u3059\uFF09\u3002" : engine.getBackend() === "scriptprocessor" ? "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002\u5909\u63DB\u4E2D\u306F\u51E6\u7406\u306E\u90FD\u5408\u4E0A\u3001\u6620\u50CF\u3088\u308A\u97F3\u304C\u7D040.2\u301C0.3\u79D2\u9045\u308C\u307E\u3059\uFF08\u97F3\u697D\u7528\u9014\u3067\u306F\u5B9F\u7528\u4E0A\u554F\u984C\u3042\u308A\u307E\u305B\u3093\uFF09\u3002" : "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002\u5909\u63DB\u4E2D\u306F\u51E6\u7406\u306E\u90FD\u5408\u4E0A\u3001\u6620\u50CF\u3088\u308A\u97F3\u304C\u308F\u305A\u304B\uFF08\u7D040.15\u79D2\uFF09\u306B\u9045\u308C\u307E\u3059\uFF08\u97F3\u697D\u7528\u9014\u3067\u306F\u5B9F\u7528\u4E0A\u554F\u984C\u3042\u308A\u307E\u305B\u3093\uFF09\u3002";
+      note.textContent = engine.isRateMode() ? IS_IOS ? t("noteIos") : t("noteRate") : engine.getBackend() === "scriptprocessor" ? t("noteSp") : t("noteWorklet");
       btn.textContent = `\u266A ${formatHz(currentHz)}Hz`;
       const active = currentHz !== BASE_HZ;
       const engaged = engine.isConverting();
@@ -1312,17 +1353,17 @@
       btn.style.color = active && engaged ? "#fff" : INK;
       btn.style.border = active && !engaged ? "2px dashed #a78bfa" : "1px solid rgba(255,255,255,0.7)";
       btn.style.boxShadow = active && engaged ? "0 8px 24px rgba(167,139,250,0.5)" : "0 8px 24px rgba(31,36,48,0.25)";
-      btn.title = active && engaged ? `${formatHz(currentHz)}Hz\u3067\u5909\u63DB\u4E2D\u3002\u30AF\u30EA\u30C3\u30AF\u3067\u8A2D\u5B9A` : active ? `${formatHz(currentHz)}Hz\u3092\u9078\u629E\u4E2D\uFF08\u30DA\u30FC\u30B8\u3092\u4E00\u5EA6\u30AF\u30EA\u30C3\u30AF/\u518D\u751F\u958B\u59CB\u3059\u308B\u3068\u5909\u63DB\u304C\u59CB\u307E\u308A\u307E\u3059\uFF09` : "\u30AF\u30EA\u30C3\u30AF\u3067\u30C1\u30E5\u30FC\u30CB\u30F3\u30B0\u8A2D\u5B9A\uFF08SolPlayer Tune\uFF09";
+      btn.title = active && engaged ? LANG === "ja" ? `${formatHz(currentHz)}Hz\u3067\u5909\u63DB\u4E2D\u3002\u30AF\u30EA\u30C3\u30AF\u3067\u8A2D\u5B9A` : `Converting at ${formatHz(currentHz)}Hz. Click for settings` : active ? LANG === "ja" ? `${formatHz(currentHz)}Hz\u3092\u9078\u629E\u4E2D\uFF08\u30DA\u30FC\u30B8\u3092\u4E00\u5EA6\u30AF\u30EA\u30C3\u30AF/\u518D\u751F\u958B\u59CB\u3059\u308B\u3068\u5909\u63DB\u304C\u59CB\u307E\u308A\u307E\u3059\uFF09` : `${formatHz(currentHz)}Hz selected (conversion starts after you click the page or playback begins)` : t("titleOff");
       officialRow.replaceChildren(
         ...OFFICIAL_PRESETS.map(({ hz, label }) => {
           const chip = document.createElement("button");
           chip.type = "button";
-          chip.textContent = label;
+          chip.textContent = hz === BASE_HZ ? t("standard440") : label;
           chip.dataset.hz = formatHz(hz);
           styleChip(chip, hz === currentHz);
           chip.addEventListener("click", () => {
             void applyHz(hz).then((ok) => {
-              if (!ok) showError("\u518D\u751F\u4E2D\u306E\u30E1\u30C7\u30A3\u30A2\u304C\u3042\u308A\u307E\u305B\u3093");
+              if (!ok) showError(t("noMedia"));
               render();
             });
           });
@@ -1348,15 +1389,18 @@
           apply.style.borderRadius = "9999px 0 0 9999px";
           apply.addEventListener("click", () => {
             void applyHz(hz).then((ok) => {
-              if (!ok) showError("\u518D\u751F\u4E2D\u306E\u30E1\u30C7\u30A3\u30A2\u304C\u3042\u308A\u307E\u305B\u3093");
+              if (!ok) showError(t("noMedia"));
               render();
             });
           });
           const del = document.createElement("button");
           del.type = "button";
           del.textContent = "\xD7";
-          del.title = "\u3053\u306E\u30D7\u30EA\u30BB\u30C3\u30C8\u3092\u524A\u9664";
-          del.setAttribute("aria-label", `${formatHz(hz)}Hz\u306E\u30D7\u30EA\u30BB\u30C3\u30C8\u3092\u524A\u9664`);
+          del.title = t("deleteTitle");
+          del.setAttribute(
+            "aria-label",
+            LANG === "ja" ? `${formatHz(hz)}Hz\u306E\u30D7\u30EA\u30BB\u30C3\u30C8\u3092\u524A\u9664` : `Delete the ${formatHz(hz)}Hz preset`
+          );
           styleChip(del, false);
           del.style.borderRadius = "0 9999px 9999px 0";
           del.style.padding = "7px 9px";
@@ -1372,7 +1416,9 @@
     const parseInput = () => {
       const hz = Number.parseFloat(input.value.trim());
       if (!isValidHz(hz)) {
-        showError(`${MIN_HZ}\u301C${MAX_HZ}\u306E\u6570\u5024\u3092\u5165\u529B`);
+        showError(
+          LANG === "ja" ? `${MIN_HZ}\u301C${MAX_HZ}\u306E\u6570\u5024\u3092\u5165\u529B` : `Enter a number ${MIN_HZ}-${MAX_HZ}`
+        );
         return null;
       }
       return Number(hz.toFixed(10));
@@ -1381,7 +1427,7 @@
       const hz = parseInput();
       if (hz === null) return;
       void applyHz(hz).then((ok) => {
-        if (!ok) showError("\u518D\u751F\u4E2D\u306E\u30E1\u30C7\u30A3\u30A2\u304C\u3042\u308A\u307E\u305B\u3093");
+        if (!ok) showError(t("noMedia"));
         render();
       });
     });
@@ -1395,7 +1441,7 @@
         saveMyPresets(presets);
       }
       void applyHz(hz).then((ok) => {
-        if (!ok) showError("\u518D\u751F\u4E2D\u306E\u30E1\u30C7\u30A3\u30A2\u304C\u3042\u308A\u307E\u305B\u3093");
+        if (!ok) showError(t("noMedia"));
         render();
       });
     });
