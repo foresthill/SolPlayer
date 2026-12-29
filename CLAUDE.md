@@ -77,9 +77,10 @@
   フェーズでコピー**する（新Xcodeのフォルダ追加=synchronized folderは階層を
   平坦化して衝突する）。Run ScriptにはUser Script Sandboxing=Noが必要。
   詳細手順は docs/release-checklist.md（2026-12のv0.6.0 _locales追加で確立）
-- **manifestのdescription（_locales各ロケール含む）は132文字以内**。
-  CWSだけがこの上限を持ち、超えるとアップロード自体が拒否される
-  （2026-12に英語版141文字で実例。AMO・App Storeは制限なし）
+- **manifestのdescription（_locales各ロケール含む）は全ロケール112文字以内**。
+  CWSは132文字、**AppleのSafari拡張検証は112文字**が上限で、超えると
+  アップロード自体が拒否される（2026-12に141文字でCWS拒否、130文字で
+  Apple拒否=エラー90862の実例。AMOは制限なし。最小の112に合わせる）
 - **CWSの説明文・manifestのdescriptionでブランド名（対応サービス名）を
   羅列しない**。「A・B・C・D…」形式はキーワードスパム（Yellow Argon）で
   不承認になる（2026-12にv0.4.0で実例）。ブランド名への言及は散文で最小限
