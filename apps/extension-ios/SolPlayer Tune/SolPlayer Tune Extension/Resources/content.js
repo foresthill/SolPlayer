@@ -708,6 +708,16 @@
       return written;
     }
   };
+  function workletModuleUrl() {
+    try {
+      const api = globalThis;
+      const url = (api.browser ?? api.chrome)?.runtime?.getURL?.("worklet.js");
+      if (url) return url;
+    } catch {
+    }
+    const injected = window.__solplayerWorkletUrl;
+    return injected ?? null;
+  }
   var TuneEngine = class {
     ctx = null;
     source = null;
@@ -715,6 +725,13 @@
     outputNode = null;
     muteGain = null;
     soundtouch = null;
+    workletNode = null;
+    workletReady = null;
+    workletReadyCtx = null;
+    backend = null;
+    /** setFrequency呼び出しの世代。engage中のawait後に状態が変わって
+     * いないかの確認に使う（古い適用が新しい適用を上書きしない） */
+    opSeq = 0;
     video = null;
     converting = false;
     /* ---- 再生速度方式（iOSフォールバック） ---- */
@@ -785,7 +802,7 @@
     /** テスト用: 変換方式を強制切替（切替前に現在の変換は解除する） */
     setRateMode(on) {
       if (this.rateMode === on) return;
-      if (this.video) this.setFrequency(this.video, BASE_HZ);
+      if (this.video) void this.setFrequency(this.video, BASE_HZ);
       this.rateMode = on;
     }
     /** 現在の対象videoに接続（初回のみcreateMediaElementSource） */
@@ -795,6 +812,7 @@
         this.teardownProcessing();
         this.source.disconnect();
         this.source = null;
+        this.converting = false;
       }
       try {
         if (!this.ctx) {
@@ -810,6 +828,12 @@
       }
     }
     teardownProcessing() {
+      if (this.workletNode) {
+        this.workletNode.port.onmessage = null;
+        this.workletNode.disconnect();
+        this.workletNode = null;
+      }
+      this.backend = null;
       if (this.captureNode) {
         this.captureNode.onaudioprocess = null;
         this.captureNode.disconnect();
@@ -821,8 +845,71 @@
       this.muteGain = null;
       this.soundtouch = null;
     }
-    /** 変換ON: source → capture → SoundTouch → destination */
-    engage(targetHz) {
+    /** このコンテキストでWorkletモジュールを一度だけロードする */
+    ensureWorkletModule(ctx) {
+      if (this.workletReadyCtx === ctx && this.workletReady) {
+        return this.workletReady;
+      }
+      const url = workletModuleUrl();
+      if (!url) return Promise.resolve(false);
+      this.workletReadyCtx = ctx;
+      this.workletReady = ctx.audioWorklet.addModule(url).then(
+        () => true,
+        () => false
+      );
+      return this.workletReady;
+    }
+    /** 変換ON。まずAudioWorklet（低遅延）を試し、使えない環境では
+     * 従来のScriptProcessor方式へフォールバックする */
+    async engage(targetHz) {
+      if (!this.ctx || !this.source) return;
+      if (this.converting) {
+        if (this.workletNode) {
+          this.workletNode.port.postMessage({
+            type: "pitch",
+            semitones: toSemitones(BASE_HZ, targetHz)
+          });
+        } else if (this.soundtouch) {
+          this.soundtouch.pitchSemitones = toSemitones(BASE_HZ, targetHz);
+        }
+        return;
+      }
+      const ctx = this.ctx;
+      const source = this.source;
+      const seq = this.opSeq;
+      if (await this.ensureWorkletModule(ctx)) {
+        if (seq !== this.opSeq || this.ctx !== ctx || this.source !== source || this.converting) {
+          return;
+        }
+        try {
+          const node = new AudioWorkletNode(ctx, "solplayer-tune", {
+            numberOfInputs: 1,
+            numberOfOutputs: 1,
+            outputChannelCount: [2],
+            channelCount: 2,
+            channelCountMode: "explicit"
+          });
+          node.port.postMessage({
+            type: "pitch",
+            semitones: toSemitones(BASE_HZ, targetHz)
+          });
+          source.disconnect();
+          source.connect(node);
+          node.connect(ctx.destination);
+          this.workletNode = node;
+          this.backend = "worklet";
+          this.converting = true;
+          return;
+        } catch {
+        }
+      }
+      if (seq !== this.opSeq || this.ctx !== ctx || this.source !== source || this.converting) {
+        return;
+      }
+      this.engageScriptProcessor(targetHz);
+    }
+    /** 変換ON（従来方式）: source → capture → SoundTouch → destination */
+    engageScriptProcessor(targetHz) {
       if (!this.ctx || !this.source) return;
       if (!this.converting) {
         this.source.disconnect();
@@ -857,6 +944,7 @@
         this.outputNode = outputNode;
         this.muteGain = muteGain;
         this.soundtouch = soundtouch;
+        this.backend = "scriptprocessor";
         this.converting = true;
       } else if (this.soundtouch) {
         this.soundtouch.pitchSemitones = toSemitones(BASE_HZ, targetHz);
@@ -875,7 +963,14 @@
     needsReattach(video) {
       return this.converting && this.video !== null && this.video !== video;
     }
-    setFrequency(video, hz) {
+    /** 現在使用中の変換バックエンド（UI表示・テスト用） */
+    getBackend() {
+      if (!this.converting) return "";
+      if (this.rateMode) return "rate";
+      return this.backend ?? "";
+    }
+    async setFrequency(video, hz) {
+      this.opSeq++;
       if (this.rateMode) {
         return this.setFrequencyByRate(video, hz);
       }
@@ -883,7 +978,7 @@
       if (hz === BASE_HZ) {
         this.bypass();
       } else {
-        this.engage(hz);
+        await this.engage(hz);
       }
       return true;
     }
@@ -1027,12 +1122,12 @@
     }
   }
   function findMedia() {
-    const yt = document.querySelector("video.html5-main-video");
-    if (yt) return yt;
     const all = Array.from(
       document.querySelectorAll("video, audio")
     );
-    return all.find((m) => !m.paused && !m.ended) ?? all.find((m) => (m.currentSrc || m.src) !== "") ?? all[0] ?? null;
+    const isYt = (m) => m.classList.contains("html5-main-video");
+    const playing = all.filter((m) => !m.paused && !m.ended);
+    return playing.find(isYt) ?? playing[0] ?? all.find(isYt) ?? all.find((m) => (m.currentSrc || m.src) !== "") ?? all[0] ?? null;
   }
   var AURORA_BG = "radial-gradient(120% 90% at 15% 10%, rgba(255,182,222,0.55), transparent 60%),radial-gradient(120% 100% at 85% 15%, rgba(168,196,255,0.5), transparent 60%),radial-gradient(130% 110% at 50% 100%, rgba(178,242,213,0.45), transparent 65%),rgba(255,255,255,0.86)";
   var ACTIVE_GRADIENT = "linear-gradient(135deg, #a78bfa 0%, #f472b6 100%)";
@@ -1055,7 +1150,7 @@
     const media = findMedia();
     if (!media) return false;
     await ensureModeFor(media);
-    const ok = engine.setFrequency(media, hz);
+    const ok = await engine.setFrequency(media, hz);
     if (ok) {
       currentHz = hz;
       saveHz(hz);
@@ -1208,7 +1303,7 @@
       input.placeholder = message;
     };
     const render = () => {
-      note.textContent = engine.isRateMode() ? IS_IOS ? "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002iOS\u3067\u306F\u518D\u751F\u901F\u5EA6\u65B9\u5F0F\u3067\u5909\u63DB\u3059\u308B\u305F\u3081\u3001\u518D\u751F\u304C\u308F\u305A\u304B\u306B\u5909\u308F\u308A\u307E\u3059\uFF08432Hz\u3067\u7D041.8%\u3086\u3063\u304F\u308A\u3002\u6620\u50CF\u3082\u540C\u671F\u3059\u308B\u306E\u3067\u30BA\u30EC\u306F\u751F\u3058\u307E\u305B\u3093\uFF09\u3002" : "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002\u3053\u306E\u30B5\u30A4\u30C8\u3067\u306F\u518D\u751F\u901F\u5EA6\u65B9\u5F0F\u3067\u5909\u63DB\u3057\u307E\u3059\uFF08432Hz\u3067\u7D041.8%\u3086\u3063\u304F\u308A\u3002DRM\u4FDD\u8B77\u30FBCORS\u5236\u9650\u306E\u3042\u308B\u30E1\u30C7\u30A3\u30A2\u3067\u97F3\u304C\u6D88\u3048\u308B\u306E\u3092\u9632\u3050\u305F\u3081\u306E\u65B9\u5F0F\u3067\u3059\uFF09\u3002" : "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002\u5909\u63DB\u4E2D\u306F\u51E6\u7406\u306E\u90FD\u5408\u4E0A\u3001\u6620\u50CF\u3088\u308A\u97F3\u304C\u7D040.2\u301C0.3\u79D2\u9045\u308C\u307E\u3059\uFF08\u97F3\u697D\u7528\u9014\u3067\u306F\u5B9F\u7528\u4E0A\u554F\u984C\u3042\u308A\u307E\u305B\u3093\uFF09\u3002";
+      note.textContent = engine.isRateMode() ? IS_IOS ? "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002iOS\u3067\u306F\u518D\u751F\u901F\u5EA6\u65B9\u5F0F\u3067\u5909\u63DB\u3059\u308B\u305F\u3081\u3001\u518D\u751F\u304C\u308F\u305A\u304B\u306B\u5909\u308F\u308A\u307E\u3059\uFF08432Hz\u3067\u7D041.8%\u3086\u3063\u304F\u308A\u3002\u6620\u50CF\u3082\u540C\u671F\u3059\u308B\u306E\u3067\u30BA\u30EC\u306F\u751F\u3058\u307E\u305B\u3093\uFF09\u3002" : "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002\u3053\u306E\u30B5\u30A4\u30C8\u3067\u306F\u518D\u751F\u901F\u5EA6\u65B9\u5F0F\u3067\u5909\u63DB\u3057\u307E\u3059\uFF08432Hz\u3067\u7D041.8%\u3086\u3063\u304F\u308A\u3002DRM\u4FDD\u8B77\u30FBCORS\u5236\u9650\u306E\u3042\u308B\u30E1\u30C7\u30A3\u30A2\u3067\u97F3\u304C\u6D88\u3048\u308B\u306E\u3092\u9632\u3050\u305F\u3081\u306E\u65B9\u5F0F\u3067\u3059\uFF09\u3002" : engine.getBackend() === "scriptprocessor" ? "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002\u5909\u63DB\u4E2D\u306F\u51E6\u7406\u306E\u90FD\u5408\u4E0A\u3001\u6620\u50CF\u3088\u308A\u97F3\u304C\u7D040.2\u301C0.3\u79D2\u9045\u308C\u307E\u3059\uFF08\u97F3\u697D\u7528\u9014\u3067\u306F\u5B9F\u7528\u4E0A\u554F\u984C\u3042\u308A\u307E\u305B\u3093\uFF09\u3002" : "440Hz\u3067\u7121\u5909\u63DB\u306B\u623B\u308A\u307E\u3059\u3002\u97F3\u58F0\u306E\u4FDD\u5B58\u306F\u3057\u307E\u305B\u3093\u3002\u5909\u63DB\u4E2D\u306F\u51E6\u7406\u306E\u90FD\u5408\u4E0A\u3001\u6620\u50CF\u3088\u308A\u97F3\u304C\u308F\u305A\u304B\uFF08\u7D040.15\u79D2\uFF09\u306B\u9045\u308C\u307E\u3059\uFF08\u97F3\u697D\u7528\u9014\u3067\u306F\u5B9F\u7528\u4E0A\u554F\u984C\u3042\u308A\u307E\u305B\u3093\uFF09\u3002";
       btn.textContent = `\u266A ${formatHz(currentHz)}Hz`;
       const active = currentHz !== BASE_HZ;
       const engaged = engine.isConverting();
@@ -1370,7 +1465,7 @@
     const media = findMedia();
     if (!media) return false;
     await ensureModeFor(media);
-    if (engine.setFrequency(media, currentHz)) {
+    if (await engine.setFrequency(media, currentHz)) {
       ui?.render();
       return true;
     }
@@ -1416,7 +1511,14 @@
     (e) => {
       if (!(e.target instanceof HTMLMediaElement)) return;
       if (currentHz === BASE_HZ) return;
+      const media = e.target;
       if (engine.isConverting()) {
+        if (engine.needsReattach(media)) {
+          void ensureModeFor(media).then(() => engine.setFrequency(media, currentHz)).then((ok) => {
+            if (ok) ui?.render();
+          });
+          return;
+        }
         engine.reassertRate();
         return;
       }
@@ -1445,10 +1547,8 @@
       const video = findMedia();
       if (!video || currentHz === BASE_HZ) return;
       if (engine.needsReattach(video)) {
-        void ensureModeFor(video).then(() => {
-          if (engine.setFrequency(video, currentHz)) {
-            ui?.render();
-          }
+        void ensureModeFor(video).then(() => engine.setFrequency(video, currentHz)).then((ok) => {
+          if (ok) ui?.render();
         });
         return;
       }
@@ -1464,7 +1564,7 @@
       const media = findMedia();
       if (!media) return false;
       await ensureModeFor(media);
-      const ok = engine.setFrequency(media, hz);
+      const ok = await engine.setFrequency(media, hz);
       if (ok) {
         currentHz = hz;
         saveHz(hz);
@@ -1476,6 +1576,7 @@
       modeOverride = true;
       engine.setRateMode(on);
     },
+    getBackend: () => engine.getBackend(),
     isRateMode: () => engine.isRateMode(),
     isConverting: () => engine.isConverting()
   };
