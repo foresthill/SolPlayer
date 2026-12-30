@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		6E1B1AEA30E41BB900A9AB43 /* worklet.js in Resources */ = {isa = PBXBuildFile; fileRef = 6E1B1AE930E41BB900A9AB43 /* worklet.js */; };
 		6E9E4DC1302AD50D00E08DFC /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E9E4DC0302AD50D00E08DFC /* AppDelegate.swift */; };
 		6E9E4DC5302AD50D00E08DFC /* Main.html in Resources */ = {isa = PBXBuildFile; fileRef = 6E9E4DC3302AD50D00E08DFC /* Main.html */; };
 		6E9E4DC7302AD50D00E08DFC /* Icon.png in Resources */ = {isa = PBXBuildFile; fileRef = 6E9E4DC6302AD50D00E08DFC /* Icon.png */; };
@@ -51,6 +52,7 @@
 		6E03A77B30B8F7EC00FCC54C /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/LaunchScreen.strings; sourceTree = "<group>"; };
 		6E03A77C30B8F7EC00FCC54C /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Main.strings; sourceTree = "<group>"; };
 		6E03A77D30B8F7EC00FCC54C /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = ja; path = ja.lproj/Main.html; sourceTree = "<group>"; };
+		6E1B1AE930E41BB900A9AB43 /* worklet.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = worklet.js; path = "/Users/foresthill/Development/AI-Driven/SolPlayer/apps/extension/dist/worklet.js"; sourceTree = "<absolute>"; };
 		6E9E4DBD302AD50D00E08DFC /* SolPlayer Tune.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "SolPlayer Tune.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		6E9E4DC0302AD50D00E08DFC /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		6E9E4DC4302AD50D00E08DFC /* Base */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = Base; path = Base.lproj/Main.html; sourceTree = "<group>"; };
@@ -144,6 +146,7 @@
 		6E9E4DEC302AD50F00E08DFC /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				6E1B1AE930E41BB900A9AB43 /* worklet.js */,
 				6E9E4DED302AD50F00E08DFC /* icons */,
 				6E9E4DEE302AD50F00E08DFC /* manifest.json */,
 				6E9E4DEF302AD50F00E08DFC /* content.js */,
@@ -183,6 +186,7 @@
 				6E9E4DD6302AD50F00E08DFC /* Sources */,
 				6E9E4DD7302AD50F00E08DFC /* Frameworks */,
 				6E9E4DD8302AD50F00E08DFC /* Resources */,
+				6E1B1AED30E41CD100A9AB43 /* Copy _locales */,
 			);
 			buildRules = (
 			);
@@ -222,7 +226,6 @@
 				ja,
 			);
 			mainGroup = 6E9E4DB4302AD50D00E08DFC;
-			minimizedProjectReferenceProxies = 1;
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 6E9E4DBE302AD50D00E08DFC /* Products */;
 			projectDirPath = "";
@@ -255,10 +258,32 @@
 				6E9E4DF2302AD50F00E08DFC /* content.js in Resources */,
 				6E9E4DF1302AD50F00E08DFC /* manifest.json in Resources */,
 				6E9E4DF0302AD50F00E08DFC /* icons in Resources */,
+				6E1B1AEA30E41BB900A9AB43 /* worklet.js in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		6E1B1AED30E41CD100A9AB43 /* Copy _locales */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Copy _locales";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Type a script or drag a script file from your workspace to insert its path.\ncp -R \"${SRCROOT}/../../extension/dist/_locales\" \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		6E9E4DB9302AD50D00E08DFC /* Sources */ = {
@@ -445,8 +470,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = M836YTN2FQ;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "SolPlayer Tune Extension/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "SolPlayer Tune Extension";
@@ -458,7 +484,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.3;
+				MARKETING_VERSION = 1.4;
 				OTHER_LDFLAGS = (
 					"-framework",
 					SafariServices,
@@ -479,8 +505,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = M836YTN2FQ;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "SolPlayer Tune Extension/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "SolPlayer Tune Extension";
@@ -492,7 +519,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.3;
+				MARKETING_VERSION = 1.4;
 				OTHER_LDFLAGS = (
 					"-framework",
 					SafariServices,
@@ -515,7 +542,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = M836YTN2FQ;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "SolPlayer Tune/Info.plist";
@@ -531,7 +558,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.3;
+				MARKETING_VERSION = 1.4;
 				OTHER_LDFLAGS = (
 					"-framework",
 					SafariServices,
@@ -556,7 +583,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = M836YTN2FQ;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "SolPlayer Tune/Info.plist";
@@ -572,7 +599,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.3;
+				MARKETING_VERSION = 1.4;
 				OTHER_LDFLAGS = (
 					"-framework",
 					SafariServices,
